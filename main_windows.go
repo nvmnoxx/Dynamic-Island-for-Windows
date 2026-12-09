@@ -622,10 +622,22 @@ func main() {
 	runtime.LockOSThread()
 	debug.SetGCPercent(60)
 	a := &A
-	mx, _, e := pCreateMutex.Call(0, 0, uintptr(unsafe.Pointer(u16("Local\\DynamicIslandDlaWindows"))))
-	if mx != 0 && e == syscall.Errno(183) {
-		return // już działa
+	exePath, _ = os.Executable()
+	// po aktualizacji poprzednia wersja jeszcze się zamyka: chwilę na nią czekamy
+	updated := len(os.Args) > 1 && os.Args[1] == "/updated"
+	var e error
+	for i := 0; ; i++ {
+		mx, _, err := pCreateMutex.Call(0, 0, uintptr(unsafe.Pointer(u16("Local\\DynamicIslandDlaWindows"))))
+		if mx == 0 || err != syscall.Errno(183) {
+			break
+		}
+		pCloseHandle.Call(mx) // inaczej blokada przetrwałaby zamknięcie poprzedniej wersji
+		if !updated || i >= 150 {
+			return // już działa
+		}
+		time.Sleep(100 * time.Millisecond)
 	}
+	go cleanupUpdate()
 	replaceOld()
 	if st, err := os.Stat(filepath.Join(dataDir(), "log.txt")); err == nil && st.Size() > 256<<10 {
 		os.Remove(filepath.Join(dataDir(), "log.txt"))
@@ -689,6 +701,7 @@ func main() {
 	a.tbMsg = uint32(t)
 	a.tray(0)
 	a.is.tick(time.Now(), .001)
+	a.is.noteVersion()
 	if !cfg.Welcomed {
 		a.is.cfg.Welcomed = true
 		a.dirty = true

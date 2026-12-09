@@ -38,6 +38,9 @@ func (n *nop) ReplySend(x *notif, t string) { n.log = append(n.log, "rsend:"+t) 
 func (n *nop) ReplyCancel(x *notif)         { n.log = append(n.log, "rcancel") }
 func (n *nop) DiscordConnect(id, s string)  { n.log = append(n.log, "dc:"+id) }
 func (n *nop) Autostart(set, on bool) bool  { return on }
+func (n *nop) CheckUpdate()                 { n.log = append(n.log, "upd:check") }
+func (n *nop) InstallUpdate(r *ghRelease)   { n.log = append(n.log, "upd:get:"+r.Ver) }
+func (n *nop) Restart()                     { n.log = append(n.log, "restart") }
 
 func previewFonts() {
 	fonts = &fontSet{cache: map[glyphKey]*sprite{}, picked: map[rune]*ttf{}}
@@ -382,6 +385,45 @@ func main() {
 		"38_pnchat": func(is *island) { list(is); is.notifs[0].Chat, is.notifs[1].Chat = true, true; page(is, pgNotif) },
 		"22_ring":   func(is *island) { is.startRing("timer", 0) },
 		"23_ringa":  func(is *island) { is.startRing("alarm", 0) },
+		"74_upd": func(is *island) {
+			is.setTab = tabUpdates
+			is.upd.state, is.upd.at = "none", is.now
+			page(is, pgSettings)
+		},
+		"75_updnew": func(is *island) {
+			is.setTab = tabUpdates
+			is.upd.state, is.upd.rel = "new", sampleRelease()
+			page(is, pgSettings)
+		},
+		"76_updget": func(is *island) {
+			is.setTab = tabUpdates
+			is.upd.state, is.upd.rel, is.upd.pct = "get", sampleRelease(), .45
+			page(is, pgSettings)
+		},
+		"77_upderr": func(is *island) {
+			is.setTab = tabUpdates
+			is.upd.state, is.upd.rel, is.upd.err, is.upd.failed = "error", sampleRelease(), msgWrite, "get"
+			page(is, pgSettings)
+		},
+		"78_updask": func(is *island) { is.cfg.NoUpdCheck = true; is.updateResult(sampleRelease(), nil) },
+		"79_updbar": func(is *island) {
+			is.cfg.NoUpdCheck = true
+			is.updateResult(sampleRelease(), nil)
+			is.click("bupdate", 0)
+			is.upd.pct = .62
+		},
+		"7a_updated": func(is *island) { is.cfg.LastVer = "1.0"; is.noteVersion() },
+		"7c_updready": func(is *island) {
+			is.setTab = tabUpdates
+			is.upd.state, is.upd.rel, is.upd.restartAt = "restart", sampleRelease(), is.now+1e9
+			page(is, pgSettings)
+		},
+		"7b_updchk": func(is *island) {
+			is.setTab = tabUpdates
+			is.cfg.NoUpdCheck, is.cfg.AutoUpdate = false, true
+			page(is, pgSettings)
+			is.checkUpdate(true)
+		},
 		"24_hello": func(is *island) {
 			is.addNotif(&notif{ID: -1, Own: true, Glyph: "check", AppName: appName, Title: appName + " is running", Body: "Click the island to expand it. Right-click to open the menu.", At: is.now}, true)
 		},
@@ -407,6 +449,12 @@ func main() {
 		compose(d, c, x, y, int(215*s), 0)
 		savePNG(dir+"/"+n+".png", d)
 	}
+}
+
+func sampleRelease() *ghRelease {
+	return &ghRelease{Tag: "v1.2", Ver: "1.2", Page: "https://github.com/" + updRepo + "/releases/tag/v1.2",
+		URL: "https://github.com/" + updRepo + "/releases/download/v1.2/Dynamic.Island.exe", Size: 7000000,
+		Notes: "## What's new\r\n\r\n- Automatic updates from GitHub, right from the island\r\n- **Faster** blur on large screens\r\n- Fixed [alarm labels](https://example.com) in Polish\r\n- Smaller download"}
 }
 
 func sampleLaps(is *island, n, at int) {

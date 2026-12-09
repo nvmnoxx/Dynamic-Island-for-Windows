@@ -11,7 +11,7 @@ import (
 
 const (
 	appName    = "Dynamic Island"
-	appVersion = "1.0"
+	appVersion = "1.1" // musi się zgadzać z tagiem wydania na GitHubie (v1.1)
 	appAuthor  = "noxxy"
 )
 
@@ -47,6 +47,7 @@ type notif struct {
 	Actions                   []string  // oryginalne przyciski dymka Windows
 	Glyph                     string    // ikona dla komunikatów wyspy
 	URI                       string
+	Update                    string // wersja, którą można zainstalować z tego banera
 }
 
 type platform interface {
@@ -68,6 +69,9 @@ type platform interface {
 	ReplyCancel(n *notif)
 	DiscordConnect(id, secret string) // puste id = rozłącz
 	Autostart(set, on bool) bool
+	CheckUpdate()               // wynik wraca przez updateResult
+	InstallUpdate(r *ghRelease) // pobiera i podmienia plik programu: updateProgress, updateReady albo updateFailed
+	Restart()                   // uruchamia program od nowa (po aktualizacji)
 }
 
 // reply to trwające odpisywanie na wiadomość.
@@ -111,6 +115,13 @@ type config struct {
 	Seconds   bool       `json:"sekundy"`
 	Lang      string     `json:"jezyk"` // "" angielski, "pl" polski
 	Tabs      []tabItem  `json:"katalogi"`
+
+	NoUpdCheck bool   `json:"bez_sprawdzania_aktualizacji"`
+	AutoUpdate bool   `json:"aktualizuj_sam"`
+	UpdAsked   string `json:"aktualizacja_zgloszona"` // o tej wersji już powiadomiono, i kiedy
+	UpdAskedAt int64  `json:"aktualizacja_zgloszona_o"`
+	UpdDone    string `json:"aktualizacja_zainstalowana"` // ostatnio zainstalowane wydanie
+	LastVer    string `json:"wersja"`                     // wersja przy poprzednim uruchomieniu
 }
 
 func defaultConfig() config {
@@ -196,6 +207,7 @@ type island struct {
 		saved       bool   // połączenie było już kiedyś zatwierdzone
 		id, secret  editor
 	}
+	upd       updState
 	dcCount   int
 	dcLast    int64 // kiedy Discord ostatnio coś zgłosił
 	dcApp     string
@@ -454,6 +466,7 @@ func (is *island) tick(t time.Time, dt float32) {
 	if is.ring != "" && now > is.ringUntil {
 		is.stopRing()
 	}
+	is.tickUpdate()
 	if is.banner != nil {
 		if is.hover && !is.banner.Sticky {
 			is.bannerUntil = max(is.bannerUntil, now+1500)
@@ -962,6 +975,9 @@ func (is *island) showBanner(n *notif) {
 	if n.Own {
 		is.bannerUntil = is.now + 12000
 	}
+	if n.Update != "" {
+		is.bannerUntil = is.now + 20000
+	}
 	if n.Sticky {
 		is.bannerUntil = is.now + 5*60000
 	}
@@ -1327,7 +1343,11 @@ func (is *island) click(id string, arg int) {
 		is.stopRing()
 		is.p.Save()
 	case "bopen":
-		if n := is.banner; n != nil {
+		if n := is.banner; n != nil && n.Update != "" { // szczegóły w ustawieniach
+			is.closeBanner()
+			is.setTab, is.stay = tabUpdates, now+2000
+			is.openPage(pgSettings)
+		} else if n != nil {
 			if n.Own {
 				if n.URI != "" {
 					is.p.OpenURI(n.URI)
@@ -1522,6 +1542,8 @@ func (is *island) click(id string, arg int) {
 		is.notifs, is.scroll = nil, 0
 	case "naccess":
 		is.p.OpenURI("ms-settings:privacy-notifications")
+	case "ucheck", "uget", "uretry", "urestart", "ugit", "uopt", "bupdate":
+		is.clickUpdate(id, arg)
 	}
 }
 

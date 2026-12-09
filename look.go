@@ -224,21 +224,41 @@ func (is *island) setColor(which int, hex string) {
 
 // --- zakładka Appearance ---
 
+// zakładki ustawień w kolejności na pasku
+var setTabs = []struct {
+	name string
+	id   int
+}{{"General", tabGeneral}, {"Display", 0}, {"Appearance", 1}, {"Discord", 2}, {"Updates", tabUpdates}}
+
 func (is *island) tabs(c *canvas) {
 	c.rect(18, 14, pageW-36, 32, 16, white, .08)
-	for k, t := range []string{"General", "Display", "Appearance", "Discord"} {
-		i := []int{tabGeneral, 0, 1, 2}[k]
-		w := float32(pageW-36) / 4
-		x := 18 + float32(k)*w
-		hot := is.zone(x, 14, w, 32, "stab", i)
+	// szerokość według napisu, żeby zmieściło się pięć zakładek
+	tw := make([]float32, len(setTabs))
+	sum := float32(0)
+	for k, t := range setTabs {
+		tw[k] = measure(tr(t.name), 12.5, semi)
+		sum += tw[k]
+	}
+	pad := (pageW - 36 - sum) / float32(len(setTabs))
+	x := float32(18)
+	for k, t := range setTabs {
+		w := tw[k] + pad
+		if pad < 8 {
+			w = float32(pageW-36) / float32(len(setTabs))
+		}
+		hot := is.zone(x, 14, w, 32, "stab", t.id)
 		al := float32(.6)
-		if is.setTab == i {
+		if is.setTab == t.id {
 			c.rect(x+2, 16, w-4, 28, 14, white, .16)
 			al = 1
 		} else if hot {
 			al = .85
 		}
-		c.text(x+w/2, 34.4, tr(t), 12.5, semi, .5, white, al)
+		c.text(x+w/2, 34.4, ellipsis(tr(t.name), 12.5, semi, w-6), 12.5, semi, .5, white, al)
+		if t.id == tabUpdates && is.upd.state == "new" && is.setTab != t.id { // czeka nowa wersja
+			c.circle(x+w/2+min(tw[k], w-6)/2+4, 24, 3, orange, 1)
+		}
+		x += w
 	}
 }
 

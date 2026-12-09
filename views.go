@@ -333,6 +333,9 @@ func (is *island) pageH(p int) float32 {
 		if is.setTab == 1 {
 			return 446
 		}
+		if is.setTab == tabUpdates {
+			return is.updPageH()
+		}
 		if is.setTab == 2 {
 			if is.discordLinked() {
 				return 276
@@ -561,6 +564,10 @@ func (is *island) pageSettings(c *canvas) {
 	}
 	if is.setTab == 2 {
 		is.pageDiscord(c)
+		return
+	}
+	if is.setTab == tabUpdates {
+		is.pageUpdates(c)
 		return
 	}
 	y := float32(52)
@@ -834,6 +841,9 @@ func (is *island) bannerBody(n *notif) []string {
 	if r := is.rep; r != nil && r.n == n && r.state == "fail" {
 		return wrap(r.msg, 13, reg, pageW-72-22, 4)
 	}
+	if n.Update != "" {
+		return is.updBannerBody(n)
+	}
 	return wrap(n.Body, 13, reg, pageW-72-22, 3)
 }
 
@@ -894,6 +904,9 @@ func (is *island) drawBanner(c *canvas, n *notif) {
 	}
 	switch {
 	case bs != nil:
+	case n.Update != "":
+		is.updBanner(c, y)
+		return
 	case n.Chat:
 		bs = []b{{tr("Reply"), "breply", 0}, {tr("Open"), "bopen", 0}, {tr("Ignore"), "bignore", 0}}
 	case n.Undo != nil:
