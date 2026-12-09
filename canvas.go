@@ -1,0 +1,638 @@
+package main
+
+// Programowe rysowanie: bufor BGRA (premultiplied), maska kształtu, tekst, ikony, obrazy.
+
+import (
+	"image"
+	"math"
+)
+
+type rgb struct{ r, g, b uint8 }
+
+type canvas struct {
+	w, h   int
+	pix    []byte  // BGRA premultiplied
+	mask   []uint8 // przycięcie do kształtu wyspy
+	s      float32 // skala DPI
+	ox     float32 // przesunięcie układu (px)
+	oy     float32
+	alpha  float32   // krycie całej warstwy treści
+	back   *backdrop // rozmyte tło pod wyspą
+	sx, sy int       // pozycja obrazu na ekranie
+}
+
+// --- wypełnianie wielokątów z dokładnym pokryciem pikseli ---
+
+type raster struct {
+	w, h int
+	a    []float32
+}
+
+func (r *raster) reset(w, h int) {
+	r.w, r.h = w, h
+	n := (w + 2) * (h + 1)
+	if cap(r.a) < n {
+		r.a = make([]float32, n)
+	}
+	r.a = r.a[:n]
+	clear(r.a)
+}
+
+func (r *raster) line(p0, p1 pt) {
+	if p0.y == p1.y {
+		return
+	}
+	dir := float32(1)
+	if p0.y > p1.y {
+		dir = -1
+		p0, p1 = p1, p0
+	}
+	dxdy := (p1.x - p0.x) / (p1.y - p0.y)
+	x := p0.x
+	if p0.y < 0 {
+		x -= p0.y * dxdy
+	}
+	st := r.w + 2
+	y0 := int(max(p0.y, 0))
+	y1 := min(r.h, int(math.Ceil(float64(p1.y))))
+	lim := float32(r.w)
+	for y := y0; y < y1; y++ {
+		ls := y * st
+		dy := min(float32(y+1), p1.y) - max(float32(y), p0.y)
+		if dy <= 0 {
+			continue
+		}
+		xn := x + dxdy*dy
+		d := dy * dir
+		a, b := x, xn
+		if a > b {
+			a, b = b, a
+		}
+		a = min(max(a, 0), lim)
+		b = min(max(b, 0), lim)
+		af := float32(math.Floor(float64(a)))
+		ai := int(af)
+		bc := float32(math.Ceil(float64(b)))
+		bi := int(bc)
+		if bi <= ai+1 {
+			xm := 0.5*(a+b) - af
+			r.a[ls+ai] += d - d*xm
+			r.a[ls+ai+1] += d * xm
+		} else {
+			s := 1 / (b - a)
+			x0f := a - af
+			a0 := 0.5 * s * (1 - x0f) * (1 - x0f)
+			x1f := b - bc + 1
+			am := 0.5 * s * x1f * x1f
+			r.a[ls+ai] += d * a0
+			if bi == ai+2 {
+				r.a[ls+ai+1] += d * (1 - a0 - am)
+			} else {
+				a1 := s * (1.5 - x0f)
+				r.a[ls+ai+1] += d * (a1 - a0)
+				for xi := ai + 2; xi < bi-1; xi++ {
+					r.a[ls+xi] += d * s
+				}
+				a2 := a1 + float32(bi-ai-3)*s
+				r.a[ls+bi-1] += d * (1 - a2 - am)
+			}
+			r.a[ls+bi] += d * am
+		}
+		x = xn
+	}
+}
+
+func (r *raster) finish() []uint8 {
+	out := make([]uint8, r.w*r.h)
+	for y := 0; y < r.h; y++ {
+		var acc float32
+		ls := y * (r.w + 2)
+		for x := 0; x < r.w; x++ {
+			acc += r.a[ls+x]
+			v := acc
+			if v < 0 {
+				v = -v
+			}
+			if v > 1 {
+				v = 1
+			}
+			out[y*r.w+x] = uint8(v*255 + 0.5)
+		}
+	}
+	return out
+}
+
+var ras raster
+
+type sprite struct {
+	x, y, w, h int
+	a          []uint8
+}
+
+func fillPolys(polys [][]pt) *sprite {
+	x0, y0, x1, y1 := float32(1e9), float32(1e9), float32(-1e9), float32(-1e9)
+	for _, c := range polys {
+		for _, p := range c {
+			x0, y0, x1, y1 = min(x0, p.x), min(y0, p.y), max(x1, p.x), max(y1, p.y)
+		}
+	}
+	if x1 < x0 || x1-x0 > 4000 || y1-y0 > 4000 {
+		return &sprite{}
+	}
+	ix, iy := int(math.Floor(float64(x0))), int(math.Floor(float64(y0)))
+	w, h := int(math.Ceil(float64(x1)))-ix+1, int(math.Ceil(float64(y1)))-iy+1
+	ras.reset(w, h)
+	for _, c := range polys {
+		for i := range c {
+			a, b := c[i], c[(i+1)%len(c)]
+			ras.line(pt{a.x - float32(ix), a.y - float32(iy)}, pt{b.x - float32(ix), b.y - float32(iy)})
+		}
+	}
+	return &sprite{ix, iy, w, h, ras.finish()}
+}
+
+// --- mieszanie ---
+
+func (c *canvas) put(i int, col rgb, a uint32) {
+	a = a * uint32(c.mask[i]) / 255
+	if a == 0 {
+		return
+	}
+	o := i * 4
+	p := c.pix[o : o+4 : o+4]
+	ia := 255 - a
+	p[0] = uint8((uint32(col.b)*a + uint32(p[0])*ia + 127) / 255)
+	p[1] = uint8((uint32(col.g)*a + uint32(p[1])*ia + 127) / 255)
+	p[2] = uint8((uint32(col.r)*a + uint32(p[2])*ia + 127) / 255)
+	p[3] = uint8((255*a + uint32(p[3])*ia + 127) / 255)
+}
+
+func (c *canvas) blit(sp *sprite, dx, dy int, col rgb, alpha float32) {
+	al := uint32(alpha*c.alpha*255 + 0.5)
+	if al == 0 {
+		return
+	}
+	for y := 0; y < sp.h; y++ {
+		Y := y + sp.y + dy
+		if Y < 0 || Y >= c.h {
+			continue
+		}
+		for x := 0; x < sp.w; x++ {
+			v := sp.a[y*sp.w+x]
+			if v == 0 {
+				continue
+			}
+			X := x + sp.x + dx
+			if X < 0 || X >= c.w {
+				continue
+			}
+			c.put(Y*c.w+X, col, uint32(v)*al/255)
+		}
+	}
+}
+
+func clamp01(v float32) float32 { return min(max(v, 0), 1) }
+
+func sdRound(px, py, hx, hy, r float32) float32 {
+	if px < 0 {
+		px = -px
+	}
+	if py < 0 {
+		py = -py
+	}
+	qx, qy := px-hx+r, py-hy+r
+	if qx <= 0 || qy <= 0 {
+		return max(qx, qy) - r
+	}
+	return float32(math.Sqrt(float64(qx*qx+qy*qy))) - r
+}
+
+// rect rysuje zaokrąglony prostokąt we współrzędnych logicznych.
+func (c *canvas) rect(x, y, w, h, r float32, col rgb, alpha float32) {
+	x, y, w, h, r = x*c.s+c.ox, y*c.s+c.oy, w*c.s, h*c.s, r*c.s
+	if w <= 0 || h <= 0 {
+		return
+	}
+	r = min(r, w/2, h/2)
+	al := alpha * c.alpha * 255
+	cx, cy := x+w/2, y+h/2
+	for Y := max(0, int(y)-1); Y < min(c.h, int(y+h)+2); Y++ {
+		for X := max(0, int(x)-1); X < min(c.w, int(x+w)+2); X++ {
+			d := sdRound(float32(X)+.5-cx, float32(Y)+.5-cy, w/2, h/2, r)
+			if d < .5 {
+				c.put(Y*c.w+X, col, uint32(al*clamp01(.5-d)))
+			}
+		}
+	}
+}
+
+func (c *canvas) circle(cx, cy, r float32, col rgb, alpha float32) {
+	c.rect(cx-r, cy-r, 2*r, 2*r, r, col, alpha)
+}
+
+// ring rysuje łuk postępu (frac 0..1) od godziny 12, zgodnie z zegarem.
+func (c *canvas) ring(cx, cy, r, th, frac float32, col rgb, alpha float32) {
+	frac = clamp01(frac)
+	if frac <= 0 {
+		return
+	}
+	cx, cy, r, th = cx*c.s+c.ox, cy*c.s+c.oy, r*c.s, th*c.s/2
+	end := float64(frac) * 2 * math.Pi
+	ex, ey := float32(math.Sin(end))*r, -float32(math.Cos(end))*r
+	al := alpha * c.alpha * 255
+	R := int(r+th) + 2
+	for Y := max(0, int(cy)-R); Y < min(c.h, int(cy)+R); Y++ {
+		for X := max(0, int(cx)-R); X < min(c.w, int(cx)+R); X++ {
+			px, py := float32(X)+.5-cx, float32(Y)+.5-cy
+			l := float32(math.Hypot(float64(px), float64(py)))
+			d := float32(math.Abs(float64(l - r)))
+			if d > th+1 {
+				continue
+			}
+			if frac < 1 {
+				a := math.Atan2(float64(px), float64(-py))
+				if a < 0 {
+					a += 2 * math.Pi
+				}
+				if a > end {
+					d = min(float32(math.Hypot(float64(px), float64(py+r))), float32(math.Hypot(float64(px-ex), float64(py-ey))))
+				}
+			}
+			if v := clamp01(th - d + .5); v > 0 {
+				c.put(Y*c.w+X, col, uint32(al*v))
+			}
+		}
+	}
+}
+
+// pie rysuje wycinek koła od ułamka a do b obrotu (od godziny 12).
+func (c *canvas) pie(cx, cy, r, a, b float32, col rgb) {
+	cx, cy, r = cx*c.s+c.ox, cy*c.s+c.oy, r*c.s
+	for Y := max(0, int(cy-r)-1); Y < min(c.h, int(cy+r)+2); Y++ {
+		for X := max(0, int(cx-r)-1); X < min(c.w, int(cx+r)+2); X++ {
+			px, py := float32(X)+.5-cx, float32(Y)+.5-cy
+			t := float32(math.Atan2(float64(px), float64(-py)) / (2 * math.Pi))
+			if t < 0 {
+				t++
+			}
+			if v := clamp01(r - float32(math.Hypot(float64(px), float64(py))) + .5); v > 0 && t >= a && t < b {
+				c.put(Y*c.w+X, col, uint32(v*c.alpha*255))
+			}
+		}
+	}
+}
+
+// pic to obraz z gotowymi miniaturami w potrzebnych rozmiarach.
+type pic struct {
+	src    *image.NRGBA
+	scaled map[int]*image.NRGBA
+	accent rgb
+}
+
+func newPic(m image.Image) *pic {
+	b := m.Bounds()
+	if b.Dx() < 1 || b.Dy() < 1 {
+		return nil
+	}
+	// wycinamy środkowy kwadrat i ograniczamy rozmiar
+	n := min(b.Dx(), b.Dy())
+	x0, y0 := b.Min.X+(b.Dx()-n)/2, b.Min.Y+(b.Dy()-n)/2
+	k := min(n, 320)
+	out := image.NewNRGBA(image.Rect(0, 0, k, k))
+	boxScale(out, n, func(x, y int) (uint32, uint32, uint32, uint32) { return m.At(x0+x, y0+y).RGBA() })
+	p := &pic{src: out, scaled: map[int]*image.NRGBA{}}
+	p.accent = accentOf(out)
+	return p
+}
+
+func boxScale(dst *image.NRGBA, n int, at func(x, y int) (uint32, uint32, uint32, uint32)) {
+	k := dst.Rect.Dx()
+	for y := 0; y < k; y++ {
+		sy0, sy1 := y*n/k, max((y+1)*n/k, y*n/k+1)
+		for x := 0; x < k; x++ {
+			sx0, sx1 := x*n/k, max((x+1)*n/k, x*n/k+1)
+			var r, g, b, a, c uint64
+			stx, sty := max(1, (sx1-sx0)/4), max(1, (sy1-sy0)/4)
+			for sy := sy0; sy < sy1 && sy < n; sy += sty {
+				for sx := sx0; sx < sx1 && sx < n; sx += stx {
+					R, G, B, A := at(sx, sy)
+					r += uint64(R)
+					g += uint64(G)
+					b += uint64(B)
+					a += uint64(A)
+					c++
+				}
+			}
+			if c == 0 || a == 0 {
+				continue
+			}
+			i := dst.PixOffset(x, y)
+			dst.Pix[i] = uint8(min(255, r*255/a))
+			dst.Pix[i+1] = uint8(min(255, g*255/a))
+			dst.Pix[i+2] = uint8(min(255, b*255/a))
+			dst.Pix[i+3] = uint8(a / c >> 8)
+		}
+	}
+}
+
+func (p *pic) at(k int) *image.NRGBA {
+	if m := p.scaled[k]; m != nil {
+		return m
+	}
+	if len(p.scaled) > 12 {
+		clear(p.scaled)
+	}
+	m := image.NewNRGBA(image.Rect(0, 0, k, k))
+	n := p.src.Rect.Dx()
+	if k >= n { // powiększenie: dwuliniowo
+		for y := 0; y < k; y++ {
+			for x := 0; x < k; x++ {
+				fx := (float32(x)+.5)*float32(n)/float32(k) - .5
+				fy := (float32(y)+.5)*float32(n)/float32(k) - .5
+				fx, fy = min(max(fx, 0), float32(n-1)), min(max(fy, 0), float32(n-1))
+				x0, y0 := int(fx), int(fy)
+				x1, y1 := min(x0+1, n-1), min(y0+1, n-1)
+				tx, ty := fx-float32(x0), fy-float32(y0)
+				a, b := p.src.PixOffset(x0, y0), p.src.PixOffset(x1, y0)
+				c, d := p.src.PixOffset(x0, y1), p.src.PixOffset(x1, y1)
+				o := m.PixOffset(x, y)
+				for i := 0; i < 4; i++ {
+					u := float32(p.src.Pix[a+i])*(1-tx) + float32(p.src.Pix[b+i])*tx
+					v := float32(p.src.Pix[c+i])*(1-tx) + float32(p.src.Pix[d+i])*tx
+					m.Pix[o+i] = uint8(u*(1-ty) + v*ty + .5)
+				}
+			}
+		}
+	} else {
+		boxScale(m, n, func(x, y int) (uint32, uint32, uint32, uint32) { return p.src.NRGBAAt(x, y).RGBA() })
+	}
+	p.scaled[k] = m
+	return m
+}
+
+func accentOf(m *image.NRGBA) rgb {
+	var r, g, b, w float64
+	n := m.Rect.Dx()
+	st := max(1, n/40)
+	for y := 0; y < n; y += st {
+		for x := 0; x < n; x += st {
+			i := m.PixOffset(x, y)
+			R, G, B := float64(m.Pix[i]), float64(m.Pix[i+1]), float64(m.Pix[i+2])
+			hi, lo := max(R, G, B), min(R, G, B)
+			if hi < 30 {
+				continue
+			}
+			k := math.Pow((hi-lo)/hi, 1.5)*hi/255 + .004
+			r, g, b, w = r+R*k, g+G*k, b+B*k, w+k
+		}
+	}
+	if w == 0 {
+		return rgb{235, 235, 245}
+	}
+	r, g, b = r/w, g/w, b/w
+	// rozjaśnienie, żeby słupki były czytelne na czarnym tle
+	if hi := max(r, g, b); hi < 225 {
+		k := 225 / hi
+		r, g, b = r*k, g*k, b*k
+	}
+	if l := .3*r + .59*g + .11*b; l < 130 {
+		t := (130 - l) / (255 - l)
+		r, g, b = r+(255-r)*t, g+(255-g)*t, b+(255-b)*t
+	}
+	return rgb{uint8(min(r, 255)), uint8(min(g, 255)), uint8(min(b, 255))}
+}
+
+func (c *canvas) image(p *pic, x, y, sz, r, alpha float32) {
+	X0, Y0 := int(math.Round(float64(x*c.s+c.ox))), int(math.Round(float64(y*c.s+c.oy)))
+	k := int(math.Round(float64(sz * c.s)))
+	if k < 1 {
+		return
+	}
+	m := p.at(k)
+	al := alpha * c.alpha
+	h := float32(k) / 2
+	for yy := 0; yy < k; yy++ {
+		Y := Y0 + yy
+		if Y < 0 || Y >= c.h {
+			continue
+		}
+		for xx := 0; xx < k; xx++ {
+			X := X0 + xx
+			if X < 0 || X >= c.w {
+				continue
+			}
+			d := sdRound(float32(xx)+.5-h, float32(yy)+.5-h, h, h, r*c.s)
+			v := clamp01(.5 - d)
+			if v == 0 {
+				continue
+			}
+			i := m.PixOffset(xx, yy)
+			c.put(Y*c.w+X, rgb{m.Pix[i], m.Pix[i+1], m.Pix[i+2]}, uint32(float32(m.Pix[i+3])*v*al))
+		}
+	}
+}
+
+// --- tekst ---
+
+const (
+	reg = iota
+	semi
+	bold
+)
+
+type fontSet struct {
+	main     [3]*ttf
+	fbPaths  []string
+	fb       []*ttf
+	fbLoaded int
+	cache    map[glyphKey]*sprite
+	picked   map[rune]*ttf
+}
+
+type glyphKey struct {
+	f   *ttf
+	g   uint16
+	sz  int16
+	sub int8
+}
+
+var fonts *fontSet
+
+func invisible(r rune) bool {
+	return r == 0xFE0F || r == 0xFE0E || r == 0x200D || r == 0x200B || r == 0x200E || r == 0x200F || r == 0x2060 ||
+		(r >= 0x202A && r <= 0x202E) || (r >= 0x2066 && r <= 0x2069) || r < 32 || (r >= 0x1F3FB && r <= 0x1F3FF)
+}
+
+func (fs *fontSet) find(r rune, w int) (*ttf, uint16) {
+	if f := fs.main[w]; f != nil {
+		if g := f.gid(r); g != 0 {
+			return f, g
+		}
+	}
+	if f, ok := fs.picked[r]; ok {
+		if f == nil {
+			return fs.main[w], 0
+		}
+		return f, f.gid(r)
+	}
+	for i := 0; ; i++ {
+		for i >= len(fs.fb) {
+			if fs.fbLoaded >= len(fs.fbPaths) {
+				fs.picked[r] = nil
+				return fs.main[w], 0
+			}
+			if f, err := loadTTF(fs.fbPaths[fs.fbLoaded]); err == nil {
+				fs.fb = append(fs.fb, f)
+			}
+			fs.fbLoaded++
+		}
+		if g := fs.fb[i].gid(r); g != 0 {
+			fs.picked[r] = fs.fb[i]
+			return fs.fb[i], g
+		}
+	}
+}
+
+func (fs *fontSet) glyph(f *ttf, g uint16, px float32, sub int) *sprite {
+	k := glyphKey{f, g, int16(px*8 + .5), int8(sub)}
+	if s := fs.cache[k]; s != nil {
+		return s
+	}
+	if len(fs.cache) > 4000 {
+		clear(fs.cache)
+	}
+	sc := px / float32(f.upem)
+	ps := f.outline(g, 0)
+	for _, c := range ps {
+		for i, p := range c {
+			c[i] = pt{p.x*sc + float32(sub)/4, -p.y * sc}
+		}
+	}
+	s := fillPolys(ps)
+	fs.cache[k] = s
+	return s
+}
+
+func measure(s string, size float32, w int) float32 {
+	var x float32
+	for _, r := range s {
+		if invisible(r) {
+			continue
+		}
+		f, g := fonts.find(r, w)
+		x += float32(f.adv(g)) / float32(f.upem)
+	}
+	return x * size
+}
+
+func ellipsis(s string, size float32, w int, maxW float32) string {
+	if measure(s, size, w) <= maxW {
+		return s
+	}
+	maxW -= measure("…", size, w)
+	var x float32
+	for i, r := range s {
+		if invisible(r) {
+			continue
+		}
+		f, g := fonts.find(r, w)
+		x += float32(f.adv(g)) / float32(f.upem) * size
+		if x > maxW {
+			for i > 0 && s[i-1] == ' ' {
+				i--
+			}
+			return s[:i] + "…"
+		}
+	}
+	return s
+}
+
+// text rysuje napis; y to linia bazowa, al: 0 lewo, .5 środek, 1 prawo.
+func (c *canvas) text(x, y float32, s string, size float32, w int, al float32, col rgb, alpha float32) float32 {
+	wd := measure(s, size, w)
+	px := size * c.s
+	X := (x-wd*al)*c.s + c.ox
+	Y := int(math.Round(float64(y*c.s + c.oy)))
+	for _, r := range s {
+		if invisible(r) {
+			continue
+		}
+		f, g := fonts.find(r, w)
+		q := int(math.Floor(float64(X*4 + .5)))
+		sub := q & 3
+		ix := (q - sub) / 4
+		if ls := f.layers(g); ls != nil {
+			for _, l := range ls {
+				lc := rgb{l.r, l.gr, l.b}
+				if l.fg {
+					lc = col
+				}
+				c.blit(fonts.glyph(f, l.g, px, sub), ix, Y, lc, alpha*float32(l.a)/255)
+			}
+		} else {
+			c.blit(fonts.glyph(f, g, px, sub), ix, Y, col, alpha)
+		}
+		X += float32(f.adv(g)) / float32(f.upem) * px
+	}
+	return wd
+}
+
+// wrap dzieli tekst na najwyżej n wierszy.
+func wrap(s string, size float32, w int, maxW float32, n int) []string {
+	var out []string
+	line := ""
+	words := splitWords(s)
+	for i := 0; i < len(words); i++ {
+		t := words[i]
+		if line != "" {
+			t = line + " " + words[i]
+		}
+		if measure(t, size, w) <= maxW {
+			line = t
+			continue
+		}
+		if len(out) == n-1 {
+			rest := line
+			for ; i < len(words); i++ {
+				if rest != "" {
+					rest += " "
+				}
+				rest += words[i]
+				if measure(rest, size, w) > maxW {
+					break
+				}
+			}
+			return append(out, ellipsis(rest, size, w, maxW))
+		}
+		if line == "" { // pojedyncze bardzo długie słowo
+			out = append(out, ellipsis(words[i], size, w, maxW))
+			continue
+		}
+		out = append(out, line)
+		line = ""
+		i--
+	}
+	if line != "" && len(out) < n {
+		out = append(out, line)
+	}
+	return out
+}
+
+func splitWords(s string) []string {
+	var out []string
+	cur := []rune{}
+	for _, r := range s {
+		if r == ' ' || r == '\n' || r == '\r' || r == '\t' || r == 0xA0 {
+			if len(cur) > 0 {
+				out = append(out, string(cur))
+				cur = cur[:0]
+			}
+			continue
+		}
+		cur = append(cur, r)
+	}
+	if len(cur) > 0 {
+		out = append(out, string(cur))
+	}
+	return out
+}

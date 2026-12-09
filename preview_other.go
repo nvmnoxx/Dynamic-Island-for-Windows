@@ -1,0 +1,458 @@
+//go:build !windows
+
+package main
+
+// Podgląd na Linuksie: rysuje te same widoki do plików PNG.
+
+import (
+	"bytes"
+	"image"
+	"image/color"
+	"image/png"
+	"math"
+	"os"
+	"strings"
+	"time"
+)
+
+type nop struct{ log []string }
+
+func (n *nop) Media(c string, a int64)     { n.log = append(n.log, "media:"+c) }
+func (n *nop) OpenApp(s string)            { n.log = append(n.log, "app:"+s) }
+func (n *nop) OpenNotif(x *notif)          { n.log = append(n.log, "open:"+x.Title) }
+func (n *nop) Dismiss(id int64)            { n.log = append(n.log, "dismiss") }
+func (n *nop) ToastAction(id int64, i int) { n.log = append(n.log, "action") }
+func (n *nop) Ding()                       { n.log = append(n.log, "ding") }
+func (n *nop) Ring(on bool)                { n.log = append(n.log, map[bool]string{true: "ring", false: "quiet"}[on]) }
+func (n *nop) Save()                       {}
+func (n *nop) Menu()                       { n.log = append(n.log, "menu") }
+func (n *nop) OpenURI(u string)            { n.log = append(n.log, "uri:"+u) }
+
+func (n *nop) Volume(seq int, d, a float32) { n.log = append(n.log, "vol") }
+func (n *nop) Focus(on bool) {
+	n.log = append(n.log, map[bool]string{true: "focus", false: "blur"}[on])
+}
+func (n *nop) Clipboard() string            { return "wklejone\nżółć" }
+func (n *nop) ReplyStart(x *notif)          { n.log = append(n.log, "rstart") }
+func (n *nop) ReplySend(x *notif, t string) { n.log = append(n.log, "rsend:"+t) }
+func (n *nop) ReplyCancel(x *notif)         { n.log = append(n.log, "rcancel") }
+func (n *nop) DiscordConnect(id, s string)  { n.log = append(n.log, "dc:"+id) }
+func (n *nop) Autostart(set, on bool) bool  { return on }
+
+func previewFonts() {
+	fonts = &fontSet{cache: map[glyphKey]*sprite{}, picked: map[rune]*ttf{}}
+	for i, n := range []string{"regular", "semibold", "bold"} {
+		f, err := loadTTF("prevfonts/" + n + ".ttf")
+		if err != nil {
+			panic(err)
+		}
+		fonts.main[i] = f
+	}
+	fonts.fbPaths = []string{"prevfonts/emoji.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"}
+}
+
+func fakeArt() *pic {
+	m := image.NewRGBA(image.Rect(0, 0, 300, 300))
+	for y := 0; y < 300; y++ {
+		for x := 0; x < 300; x++ {
+			d := math.Hypot(float64(x-190), float64(y-120))
+			c := color.RGBA{uint8(40 + y/3), uint8(30 + x/8), uint8(120 + y/4), 255}
+			if d < 70 {
+				c = color.RGBA{255, uint8(150 + y/4), 110, 255}
+			}
+			if float64(y) > 210+20*math.Sin(float64(x)/30) {
+				c = color.RGBA{24, 18, 60, 255}
+			}
+			m.Set(x, y, c)
+		}
+	}
+	return newPic(m)
+}
+
+var base = time.Date(2026, 12, 8, 14, 5, 0, 0, time.Local)
+
+func run(is *island, from time.Time, sec float64) time.Time {
+	for i := 0; i < int(sec*60); i++ {
+		from = from.Add(time.Second / 60)
+		is.tick(from, 1.0/60)
+	}
+	return from
+}
+
+func frame(is *island, s float32) (*canvas, int, int) {
+	x, y, w, h := is.bounds(s)
+	c := &canvas{w: w, h: h, pix: make([]byte, w*h*4), mask: make([]uint8, w*h), s: s, alpha: 1}
+	is.draw(c, x, y)
+	return c, x, y
+}
+
+// compose kładzie klatkę na tle przypominającym pulpit.
+func compose(dst *image.RGBA, c *canvas, x, y, cx, cy int) {
+	for j := 0; j < c.h; j++ {
+		for i := 0; i < c.w; i++ {
+			X, Y := cx+x+i, cy+y+j
+			if !(image.Point{X, Y}).In(dst.Rect) {
+				continue
+			}
+			o := (j*c.w + i) * 4
+			d := dst.PixOffset(X, Y)
+			a := 255 - int(c.pix[o+3])
+			dst.Pix[d] = uint8(min(255, int(c.pix[o+2])+int(dst.Pix[d])*a/255))
+			dst.Pix[d+1] = uint8(min(255, int(c.pix[o+1])+int(dst.Pix[d+1])*a/255))
+			dst.Pix[d+2] = uint8(min(255, int(c.pix[o])+int(dst.Pix[d+2])*a/255))
+		}
+	}
+}
+
+func desk(w, h int) *image.RGBA {
+	m := image.NewRGBA(image.Rect(0, 0, w, h))
+	if os.Getenv("PREVIEW_FLAT") != "" { // jednolite tło, np. do zestawiania zrzutów obok siebie
+		for i := 0; i < len(m.Pix); i += 4 {
+			m.Pix[i], m.Pix[i+1], m.Pix[i+2], m.Pix[i+3] = 196, 207, 224, 255
+		}
+		return m
+	}
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			t := float64(x+y) / float64(w+h)
+			m.Set(x, y, color.RGBA{uint8(120 + 60*t), uint8(165 + 30*t), uint8(215 - 20*t), 255})
+		}
+	}
+	return m
+}
+
+func savePNG(p string, m image.Image) {
+	f, _ := os.Create(p)
+	png.Encode(f, m)
+	f.Close()
+}
+
+func sampleMedia() *media {
+	return &media{App: "Spotify.exe", AppName: "Spotify", Title: "Sample Track", Artist: "Test Band", Playing: true, Pos: 83000, Dur: 214000, CanSeek: true, CanNext: true, CanPrev: true, Art: fakeArt()}
+}
+
+var defaultLang string
+
+func main() {
+	previewFonts()
+	s := float32(1.5)
+	if len(os.Args) > 2 && os.Args[2] == "1" {
+		s = 1
+	}
+	mk := func(f func(is *island)) *island {
+		cfg := defaultConfig()
+		cfg.Lang, cfg.Seconds = defaultLang, defaultLang != ""
+		is := newIsland(&nop{}, cfg)
+		is.setTab = 0
+		is.tick(base, 0.001)
+		f(is)
+		run(is, base, 1.5)
+		return is
+	}
+	hov := func(is *island) { is.hover = true; is.hoverAt = 0; is.mx = -9000 }
+	med := func(is *island) { m := sampleMedia(); m.PosAt = is.now; is.setMedia(m); is.peekUntil = 0; is.peak = .7 }
+	page := func(is *island, p int) { hov(is); is.openPage(p) }
+	nn := func(i int, app, t, b string, ago int64) *notif {
+		return &notif{ID: int64(i), App: app, AppName: app, Title: t, Body: b, At: base.UnixMilli() - ago*60000}
+	}
+	list := func(is *island) {
+		is.addNotif(nn(4, "Outlook", "December invoice", "Please find the document attached.", 190), false)
+		is.addNotif(nn(3, "Steam", "Download complete", "Your game is ready to play", 42), false)
+		is.addNotif(nn(2, "Discord", "Kuba", "Are you in tonight at 8? We need one more player for the squad", 3), false)
+		is.addNotif(nn(1, "Messenger", "Ola", "Sure, see you tonight", 0), false)
+	}
+	set := map[string]func(is *island){
+		"01_idle":       func(is *island) {},
+		"02_idle_hover": func(is *island) { list(is); hov(is) },
+		"03_tuck":       func(is *island) { is.maximized = true },
+		"04_media":      med,
+		"05_media_hov":  func(is *island) { med(is); hov(is) },
+		"06_two":        func(is *island) { med(is); is.cfg.Timer.start(is.now - 90000) },
+		"07_timer":      func(is *island) { is.cfg.Timer.start(is.now - 90000) },
+		"08_stop":       func(is *island) { is.cfg.Stop.toggle(is.now - 65000) },
+		"10_pmedia":     func(is *island) { med(is); page(is, pgMedia) },
+		"11_pnomedia":   func(is *island) { page(is, pgMedia) },
+		"12_ptimer":     func(is *island) { page(is, pgTimer) },
+		"13_ptimerrun":  func(is *island) { is.cfg.Timer.start(is.now - 90000); page(is, pgTimer) },
+		"94_laps": func(is *island) {
+			sampleLaps(is, 14, 0)
+			page(is, pgStop)
+		},
+		"95_lapsmid": func(is *island) {
+			sampleLaps(is, 14, 5)
+			page(is, pgStop)
+		},
+		"96_lapsend": func(is *island) {
+			sampleLaps(is, 14, 99)
+			page(is, pgStop)
+		},
+		"97_lapslong": func(is *island) {
+			sampleLaps(is, 120, 1)
+			page(is, pgStop)
+			is.cfg.Stop.Laps[118] += 2
+			for i := 119; i < 120; i++ {
+				is.cfg.Stop.Laps[i] += 5000000
+			}
+			is.cfg.Stop.Acc += 5000000
+		},
+		"98_long0": func(is *island) {
+			med(is)
+			is.media.Title = longTitle
+			page(is, pgMedia)
+			is.titleFor, is.titleLen, is.titleT = longTitle, measure(longTitle, 15.5, semi), 0
+		},
+		"98_long1": func(is *island) {
+			med(is)
+			is.media.Title = longTitle
+			page(is, pgMedia)
+			is.titleFor, is.titleLen, is.titleT = longTitle, measure(longTitle, 15.5, semi), 5
+		},
+		"98_long2": func(is *island) {
+			med(is)
+			is.media.Title = longTitle
+			page(is, pgMedia)
+			is.titleFor, is.titleLen, is.titleT = longTitle, measure(longTitle, 15.5, semi), 14
+		},
+		"98_longc": func(is *island) { med(is); is.media.Title = longTitle },
+		"14_pstop": func(is *island) {
+			is.cfg.Stop.toggle(is.now - 95230)
+			is.cfg.Stop.Laps = []int64{31200, 60150, 90480}
+			page(is, pgStop)
+		},
+		"15_palarm": func(is *island) {
+			is.cfg.Alarms[0].On, is.cfg.Alarms[0].Daily = true, true
+			is.cfg.Alarms[0].schedule(is.t)
+			page(is, pgAlarm)
+		},
+		"16_pnotif":   func(is *island) { list(is); page(is, pgNotif) },
+		"17_pnonotif": func(is *island) { page(is, pgNotif) },
+		"18_paccess":  func(is *island) { is.accessBad = true; page(is, pgNotif) },
+		"20_banner": func(is *island) {
+			is.addNotif(nn(2, "Discord", "Kuba", "Are you in tonight at 8? We need one more player for the squad 🎮", 0), true)
+		},
+		"21_sysalarm": func(is *island) {
+			n := nn(9, "Clock", "Wake up", "07:00", 0)
+			n.Sticky, n.Actions = true, []string{"Snooze", "Dismiss"}
+			is.addNotif(n, true)
+		},
+		"30_vol":       func(is *island) { med(is); is.vol = .44; is.volUntil = is.now + 9999999; hov(is) },
+		"31_pmediavol": func(is *island) { med(is); is.vol = .7; is.volUntil = is.now + 9999999; page(is, pgMedia) },
+		"40_mute": func(is *island) {
+			list(is)
+			is.cfg.Muted = []mutedApp{{"a", "Discord"}, {"b", "Steam"}}
+			page(is, pgNotif)
+			is.muteOpen = true
+		},
+		"60_dc": func(is *island) {
+			is.setTab = 2
+			page(is, pgSettings)
+			is.dc.id.insert("1234567890123456789")
+			is.dc.state, is.dc.info = "error", "Add the redirect http://localhost in the OAuth2 tab."
+		},
+		"61_dcon": func(is *island) { is.setTab = 2; is.dc.state, is.dc.info = "on", "noxxy"; page(is, pgSettings) },
+		"63_unsure": func(is *island) {
+			n := nn(2, "Discord", "Kuba (#general)", "Are you in tonight at 8?", 0)
+			n.Chat = true
+			is.addNotif(n, true)
+			run(is, base, .2)
+			is.startReply(n)
+			is.replyDone(2, false, "Discord doesn't say which server this came from, so it can't be sent safely from here. Turn on Exact replies in Settings.")
+		},
+		"62_where": func(is *island) {
+			n := nn(2, "Discord", "Kuba (#general)", "Are you in tonight at 8?", 0)
+			n.Chat = true
+			n.Where = "Retro Gaming Club"
+			is.addNotif(n, true)
+		},
+		"70_general": func(is *island) {
+			is.setTab = tabGeneral
+			is.cfg.Tabs[1], is.cfg.Tabs[4] = is.cfg.Tabs[4], is.cfg.Tabs[1]
+			is.cfg.Tabs[3].On = false
+			page(is, pgSettings)
+		},
+		"71_alarms": func(is *island) {
+			is.cfg.Alarms = []alarm{{H: 7, On: true, Daily: true, Label: "Pobudka"}, {H: 8, M: 30}, {H: 15, M: 45, On: true, Label: "Odebrać paczkę z paczkomatu na rynku"}, {H: 20, On: true, Label: "Granie z ekipą"}, {H: 22, Daily: true}}
+			page(is, pgAlarm)
+		},
+		"72_aedit": func(is *island) {
+			page(is, pgAlarm)
+			is.cfg.Alarms[0].Label = "Pobudka"
+			is.cfg.Alarms[0].Daily = true
+			is.editAlarm(0)
+			is.lblOn, is.focused = true, true
+		},
+		"73_noalarm": func(is *island) { is.cfg.Alarms = nil; page(is, pgAlarm) },
+		"80_acc":     func(is *island) { is.cfg.Look.Accent = "BF5AF2"; is.setTab = 1; page(is, pgSettings) },
+		"81_acc":     func(is *island) { is.cfg.Look.Accent = "BF5AF2"; med(is); page(is, pgMedia) },
+		"82_acc": func(is *island) {
+			is.cfg.Look.Accent = "BF5AF2"
+			is.autoOn = true
+			page(is, pgSettings)
+			is.autoOn = true
+		},
+		"83_acc": func(is *island) { is.cfg.Look.Accent = "BF5AF2"; is.cfg.Stop.Acc = 95230; page(is, pgStop) },
+		"84_acc": func(is *island) { is.cfg.Look.Accent = "BF5AF2"; list(is); page(is, pgNotif) },
+		"85_acc": func(is *island) {
+			is.cfg.Look.Accent = "BF5AF2"
+			page(is, pgAlarm)
+			is.cfg.Alarms[0].On = true
+			is.editAlarm(0)
+		},
+		"93_tblue": func(is *island) {
+			is.cfg.Look.Accent = "0A84FF"
+			is.cfg.Look.Bg = "F2F2F7"
+			is.setTimer(3600)
+			page(is, pgTimer)
+		},
+		"90_t15":     func(is *island) { is.setTimer(900); page(is, pgTimer) },
+		"91_t2h":     func(is *island) { is.setTimer(99999); page(is, pgTimer) },
+		"92_t130":    func(is *island) { is.setTimer(90); page(is, pgTimer) },
+		"44_blocked": func(is *island) { list(is); is.blocked = []string{"Discord"}; page(is, pgNotif) },
+		"45_onemute": func(is *island) { is.cfg.Muted = []mutedApp{{"a", "Discord"}}; page(is, pgNotif) },
+		"46_warn":    func(is *island) { is.setBlocked([]string{"Discord"}) },
+		"47_off":     func(is *island) { is.cfg.NoNotifs = true; is.cfg.MuteUntil = -1; page(is, pgNotif) },
+		"41_quiet":   func(is *island) { list(is); page(is, pgNotif); is.click("mute", 0) },
+		"42_muted": func(is *island) {
+			is.addNotif(nn(2, "Steam", "Sale", "New deals", 0), true)
+			run(is, base, .3)
+			is.click("bmute", 0)
+		},
+		"43_sreset": func(is *island) {
+			is.cfg.Stop.Acc = 95230
+			page(is, pgStop)
+		},
+		"32_pnotime": func(is *island) {
+			med(is)
+			is.vol = 0
+			is.media.NoTime = true
+			page(is, pgMedia)
+			is.hint, is.hintTill = "This player doesn't allow seeking", is.now+99999
+		},
+		"33_ptedit": func(is *island) {
+			page(is, pgTimer)
+			is.tedit = &editor{kind: "timer"}
+			is.tedit.insert("130")
+			is.focused = true
+		},
+		"34_chat": func(is *island) {
+			n := nn(2, "Discord", "Kuba", "Are you in tonight at 8?", 0)
+			n.Chat = true
+			is.addNotif(n, true)
+		},
+		"35_reply": func(is *island) {
+			n := nn(2, "Discord", "Kuba", "Are you in tonight at 8?", 0)
+			n.Chat = true
+			is.addNotif(n, true)
+			run(is, base, .2)
+			is.startReply(n)
+			is.replyReady(2)
+			is.typed("Sure, I'll join a bit after eight, right after dinner")
+		},
+		"36_fail": func(is *island) {
+			n := nn(2, "Discord", "Kuba", "Are you in tonight at 8?", 0)
+			n.Chat = true
+			is.addNotif(n, true)
+			run(is, base, .2)
+			is.startReply(n)
+			is.replyDone(2, false, "Couldn't open this conversation, so nothing was sent. Your text is on the clipboard: paste it with Ctrl+V.")
+		},
+		"37_settings": func(is *island) { is.cfg.Vis = visActive; is.autoOn = true; page(is, pgSettings); is.autoOn = true },
+		"50_look":     func(is *island) { is.setTab = 1; page(is, pgSettings) },
+		"51_light": func(is *island) {
+			is.cfg.Look.Bg, is.cfg.Look.Accent, is.cfg.Look.Corner, is.cfg.Look.Pos, is.cfg.Look.Round = "F2F2F7", "0A84FF", .6, -.4, true
+			is.hexed, is.hexFor = &editor{kind: "hex"}, 0
+			is.setTab = 1
+			page(is, pgSettings)
+			is.hexed.insert("#f2c")
+		},
+		"52_rmedia": func(is *island) { med(is); is.cfg.Look.Round = true; is.cfg.Look.Bg = "14213D"; page(is, pgMedia) },
+		"53_rcomp":  func(is *island) { med(is); is.cfg.Look.Round = true; is.cfg.Look.Gap = 0; is.cfg.Look.Corner = .4 },
+		"99_blur0":  func(is *island) { med(is); is.cfg.Look.Opacity = .5; page(is, pgMedia) },
+		"99_blur1":  func(is *island) { med(is); blurred(is, .1, .5); page(is, pgMedia) },
+		"99_blur2":  func(is *island) { med(is); blurred(is, .5, .5); page(is, pgMedia) },
+		"99_blur3":  func(is *island) { med(is); blurred(is, 1, .5); page(is, pgMedia) },
+		"99_blurc":  func(is *island) { med(is); blurred(is, .5, .5); is.cfg.Timer.start(is.now - 90000) },
+		"99_blurl":  func(is *island) { blurred(is, .6, .55); is.cfg.Look.Bg = "F2F2F7"; page(is, pgTimer) },
+		"99_blurs":  func(is *island) { is.setTab = 1; page(is, pgSettings); is.click("blur", 0) },
+		"58_noblur": func(is *island) { is.setTab = 1; is.noBlur = true; page(is, pgSettings) },
+		"54_glass":  func(is *island) { med(is); is.cfg.Look.Opacity = .55; page(is, pgMedia) },
+		"55_ltimer": func(is *island) { is.cfg.Look.Bg = "F2F2F7"; is.cfg.Timer.start(is.now - 90000); page(is, pgTimer) },
+		"56_lnotif": func(is *island) { is.cfg.Look.Bg = "F2F2F7"; list(is); page(is, pgNotif); is.click("mute", 0) },
+		"57_lalarm": func(is *island) { is.cfg.Look.Bg = "F2F2F7"; is.cfg.Alarms[0].On = true; page(is, pgAlarm) },
+		"38_pnchat": func(is *island) { list(is); is.notifs[0].Chat, is.notifs[1].Chat = true, true; page(is, pgNotif) },
+		"22_ring":   func(is *island) { is.startRing("timer", 0) },
+		"23_ringa":  func(is *island) { is.startRing("alarm", 0) },
+		"24_hello": func(is *island) {
+			is.addNotif(&notif{ID: -1, Own: true, Glyph: "check", AppName: appName, Title: appName + " is running", Body: "Click the island to expand it. Right-click to open the menu.", At: is.now}, true)
+		},
+	}
+	if len(os.Args) > 3 && os.Args[3] == "pl" {
+		defaultLang = "pl"
+	}
+	dir := os.Args[1]
+	os.MkdirAll(dir, 0o755)
+	for n, f := range set {
+		is := mk(f)
+		c, x, y := frame(is, s)
+		d := desk(int(430*s), int((is.h.v+is.y.v+34)*s))
+		if strings.HasPrefix(n, "99_") {
+			d = busyDesk(d)
+			if is.blurOn() {
+				bx, by, bw, bh := is.blurArea(s)
+				c.back = blurDesk(d, int(215*s)+bx, by, bw, bh, is.blurSigma(s))
+				c.sx, c.sy = int(215*s)+x, y
+				is.draw(c, x, y)
+			}
+		}
+		compose(d, c, x, y, int(215*s), 0)
+		savePNG(dir+"/"+n+".png", d)
+	}
+}
+
+func sampleLaps(is *island, n, at int) {
+	var t int64
+	for i := 0; i < n; i++ {
+		t += 8000 + int64(i*i*7919%9000)
+		is.cfg.Stop.Laps = append(is.cfg.Stop.Laps, t)
+	}
+	is.cfg.Stop.toggle(is.now - t - 3210)
+	is.lapAt = 0
+	is.rollLaps(at)
+}
+
+const longTitle = "Sample Track With a Very Long Title (Extended Summer Night Mix) [Official Video]"
+
+func blurred(is *island, v, op float32) {
+	is.cfg.Look.BlurOn, is.cfg.Look.Blur, is.cfg.Look.Opacity = true, v, op
+}
+
+// busyDesk: tło z tekstem i mocnymi kształtami, na którym widać rozmycie.
+func busyDesk(m *image.RGBA) *image.RGBA {
+	w, h := m.Rect.Dx(), m.Rect.Dy()
+	c := &canvas{w: w, h: h, pix: make([]byte, w*h*4), mask: bytes.Repeat([]byte{255}, w*h), s: 1.5, alpha: 1}
+	c.rect(0, 0, 900, 900, 0, rgb{250, 250, 252}, 1)
+	c.rect(40, 30, 90, 90, 8, rgb{255, 69, 58}, 1)
+	c.circle(330, 90, 46, rgb{10, 132, 255}, 1)
+	c.rect(170, 120, 110, 60, 8, rgb{48, 209, 88}, 1)
+	for i := 0; i < 30; i++ {
+		c.text(14, float32(16+i*17), "The quick brown fox jumps over the lazy dog and keeps running", 13, reg, 0, rgb{30, 30, 34}, 1)
+	}
+	compose(m, c, 0, 0, 0, 0)
+	return m
+}
+
+func blurDesk(m *image.RGBA, x, y, w, h int, sigma float32) *backdrop {
+	x1, y1 := min(x+w, m.Rect.Dx()), min(y+h, m.Rect.Dy())
+	x, y = max(x, 0)&^7, max(y, 0)&^7
+	w, h = x1-x, y1-y
+	b := make([]byte, w*h*4)
+	for j := 0; j < h; j++ {
+		for i := 0; i < w; i++ {
+			o, d := (j*w+i)*4, m.PixOffset(x+i, y+j)
+			b[o], b[o+1], b[o+2] = m.Pix[d+2], m.Pix[d+1], m.Pix[d]
+		}
+	}
+	f := blurCell(sigma)
+	p, cw, ch := shrink(b, w*4, w, h, f)
+	return &backdrop{x, y, f, cw, ch, blurCells(p, cw, ch, sigma/float32(f))}
+}

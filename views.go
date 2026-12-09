@@ -1,0 +1,992 @@
+package main
+
+// Rysowanie wyspy i jej widoków.
+
+import (
+	"fmt"
+	"math"
+	"strconv"
+	"time"
+)
+
+var (
+	white  = rgb{255, 255, 255}
+	gray   = rgb{152, 152, 160}
+	orange = rgb{255, 159, 10}
+	green  = rgb{48, 209, 88}
+	red    = rgb{255, 69, 58}
+)
+
+const (
+	seekX = 60
+	seekW = pageW - 120
+)
+
+// bounds zwraca prostokąt klatki w pikselach; x względem środka ekranu.
+func (is *island) bounds(s float32) (x, y, w, h int) {
+	m := float32(2)
+	if is.glow.v > .5 {
+		m = 31 // miejsce na cień
+	}
+	l := -is.w.v/2 - m
+	r := is.w.v/2 + m
+	if is.bub.v > 1 {
+		r += 10 + is.bubH()
+	}
+	t := max(is.y.v-m, 0)
+	b := max(is.y.v+is.h.v+m, 1)
+	x = int(math.Floor(float64(l * s)))
+	y = int(math.Floor(float64(t * s)))
+	w = int(math.Ceil(float64(r*s))) - x
+	h = int(math.Ceil(float64(b*s))) - y
+	return x, y, max(w, 1), max(h, 1)
+}
+
+// bubH to wysokość osobnego kółka; nie rośnie razem z rozwijaną wyspą.
+func (is *island) bubH() float32 { return min(is.h.v, 38) }
+
+func smin(a, b, k float32) float32 {
+	h := max(k-abs(a-b), 0) / k
+	return min(a, b) - h*h*k/4
+}
+
+func (is *island) draw(c *canvas, px, py int) {
+	s := c.s
+	W, H := is.w.v*s, is.h.v*s
+	cx, cy := -float32(px), is.y.v*s+H/2-float32(py)
+	R := min(is.r.v*s, W/2, H/2)
+	b := is.bub.v / 100
+	BH := is.bubH() * s
+	br := BH / 2 * (.55 + .45*b) * clamp01(b*4)
+	if is.bub.to == 0 {
+		br *= clamp01(b * 1.4)
+	}
+	bcx := cx + W/2 - BH/2 + (8*s+BH)*b
+	bcy := is.y.v*s + BH/2 - float32(py)
+	k := (20*(1-clamp01(b))*clamp01(b*4)*(1-clamp01(is.glow.v/40)) + 3) * s
+	gl := clamp01(is.glow.v / 100)
+	is.cfg.Look.apply()
+	op := is.cfg.Look.Opacity
+	br2, bg, bb := float32(bgCol.r)/255, float32(bgCol.g)/255, float32(bgCol.b)/255
+	sh := 24 * s
+	for y := 0; y < c.h; y++ {
+		for x := 0; x < c.w; x++ {
+			i := y*c.w + x
+			fx, fy := float32(x)+.5, float32(y)+.5
+			d := sdRound(fx-cx, fy-cy, W/2, H/2, R)
+			if b > .01 {
+				d = smin(d, float32(math.Hypot(float64(fx-bcx), float64(fy-bcy)))-br, k)
+			}
+			cov := clamp01(.5 - d)
+			c.mask[i] = uint8(cov*255 + .5)
+			o := i * 4
+			a := cov * op
+			if gl > 0 && cov < 1 {
+				if dd := sdRound(fx-cx, fy-cy-5*s, W/2, H/2, R); dd < sh {
+					q := 1 - max(dd, 0)/sh
+					a += (1 - cov) * q * q * .34 * gl
+				}
+			}
+			if c.back != nil && cov > 0 && op < 1 {
+				B, G, R := c.back.at(c.sx+x, c.sy+y)
+				k, q := cov*op*255, cov*(1-op)
+				c.pix[o], c.pix[o+1], c.pix[o+2], c.pix[o+3] = uint8(bb*k+B*q+.5), uint8(bg*k+G*q+.5), uint8(br2*k+R*q+.5), uint8(min(a+q, 1)*255+.5)
+				continue
+			}
+			k := cov * op * 255
+			c.pix[o], c.pix[o+1], c.pix[o+2], c.pix[o+3] = uint8(bb*k+.5), uint8(bg*k+.5), uint8(br2*k+.5), uint8(a*255+.5)
+		}
+	}
+
+	is.zones = is.zones[:0]
+	if is.fade < .1 && is.oldKey != is.key {
+		is.addZones = false
+		c.alpha = 1 - is.fade/.1
+		is.view(c, is.oldKey, px, py)
+	}
+	is.addZones = true
+	c.alpha = clamp01((is.fade - .07) / .17)
+	if !(is.key.kind == vPage || is.oldKey.kind < vPage) {
+		c.alpha = clamp01((is.fade - .12) / .16)
+	}
+	if is.oldKey.kind == vPage && is.key.kind == vPage {
+		c.alpha = clamp01((is.fade - .04) / .14)
+	}
+	is.view(c, is.key, px, py)
+}
+
+func (is *island) origin(c *canvas, x, y float32, px, py int) {
+	is.bx, is.by = x, y
+	c.ox = x*c.s - float32(px)
+	c.oy = y*c.s - float32(py)
+}
+
+func (is *island) zone(x, y, w, h float32, id string, arg int) bool {
+	if !is.addZones {
+		return false
+	}
+	z := zone{x + is.bx, y + is.by, w, h, id, arg}
+	is.zones = append(is.zones, z)
+	return is.hover && is.mx >= z.x && is.mx < z.x+z.w && is.my >= z.y && is.my < z.y+z.h
+}
+
+func (is *island) view(c *canvas, k viewKey, px, py int) {
+	switch k.kind {
+	case vIdle:
+		is.origin(c, -is.w.v/2, is.y.v, px, py)
+		is.drawIdle(c)
+	case vCompact:
+		is.origin(c, -is.w.v/2, is.y.v, px, py)
+		is.drawCompact(c, int(k.sub))
+	case vPage:
+		is.origin(c, -pageW/2, is.y.v, px, py)
+		is.drawPage(c, int(k.sub))
+	case vBanner:
+		is.origin(c, -pageW/2, is.y.v, px, py)
+		if is.oldBanner != nil {
+			is.drawBanner(c, is.oldBanner)
+		}
+	case vRing:
+		is.origin(c, -pageW/2, is.y.v, px, py)
+		is.drawRing(c)
+	}
+}
+
+func (is *island) drawIdle(c *canvas) {
+	w, cy := is.w.v, is.bubH()/2
+	is.zone(0, 0, w, is.h.v, "expand", 0)
+	p := clamp01(is.peek.v / 100)
+	n := is.badge()
+	if n > 0 {
+		c.icon("bell", w-34, cy, 14, white, .85)
+		c.text(w-23, cy+4.4, strconv.Itoa(min(n, 99)), 12, semi, 0, white, .85)
+		c.text(18, cy+5, is.clock(), 14, semi, 0, white, p)
+	} else {
+		c.text(w/2, cy+5, is.clock(), 14, semi, .5, white, p)
+	}
+}
+
+func (is *island) drawBars(c *canvas, x, cy, h float32, col rgb, alpha float32) {
+	for i, v := range is.bars {
+		bh := max(3, h*v)
+		c.rect(x+float32(i)*4.4, cy-bh/2, 2.8, bh, 1.4, col, alpha)
+	}
+}
+
+func (is *island) drawArt(c *canvas, x, y, sz, r float32) {
+	m := is.media
+	if is.cfg.Look.Round {
+		r = sz / 2
+	}
+	if m != nil && m.Art != nil {
+		c.image(m.Art, x, y, sz, r, 1)
+		return
+	}
+	c.rect(x, y, sz, sz, r, placeH, 1)
+	c.icon("note", x+sz/2, y+sz/2, sz*.56, white, .8)
+}
+
+func (is *island) drawVolIcon(c *canvas, cx, cy, sz float32) {
+	if is.vol == 0 {
+		c.icon("mute", cx, cy, sz, white, .9)
+	} else {
+		c.icon("vol", cx, cy, sz, white, .9)
+	}
+}
+
+func (is *island) accent() rgb {
+	if themed {
+		return orange
+	}
+	if is.media != nil && is.media.Art != nil {
+		return is.media.Art.accent
+	}
+	return rgb{235, 235, 245}
+}
+
+func (is *island) drawCompact(c *canvas, act int) {
+	w, h := is.w.v, is.bubH()
+	cy := h / 2
+	is.zone(0, 0, w, h, "expand", 0)
+	switch act {
+	case actMedia:
+		sz := h - 12
+		is.drawArt(c, 7, 6, sz, 6)
+		if is.now < is.volUntil {
+			v := max(is.vol, 0)
+			is.drawVolIcon(c, sz+25, cy, 16)
+			x, bw := sz+41, w-sz-41-52
+			if bw > 8 {
+				c.rect(x, cy-3, bw, 6, 3, white, .22)
+				if v > 0 {
+					c.rect(x, cy-3, max(6, bw*v), 6, 3, white, 1)
+				}
+				c.text(w-15, cy+4.6, fmt.Sprintf("%d%%", int(v*100+.5)), 12.5, semi, 1, white, 1)
+			}
+			break
+		}
+		is.drawBars(c, w-34, cy, 17, is.accent(), 1)
+		if p := clamp01(is.peek.v/100*1.6 - .6); p > 0 {
+			c.text(sz+17, cy+4.6, ellipsis(is.mediaLine(), 13, semi, w-sz-17-44), 13, semi, 0, white, p)
+		}
+	case actTimer:
+		is.drawTimerDot(c, 8+(h-14)/2, cy, (h-14)/2-1)
+		col := orange
+		if !is.cfg.Timer.running() {
+			col = gray
+		}
+		c.text(w-15, cy+5, fmtLeft(is.cfg.Timer.left(is.now)), 14, semi, 1, col, 1)
+	case actStop:
+		c.icon("stoper", 20, cy, 18, orange, 1)
+		c.text(w-15, cy+5, fmtClock(is.cfg.Stop.total(is.now)/1000), 14, semi, 1, orange, 1)
+	}
+	if _, b := is.activities(); is.bub.v > 30 && b != actNone {
+		bx := w + 8 + h/2
+		if is.zone(w+8, 0, h, h, "bubble", b) {
+			c.circle(bx, cy, h/2, white, .12)
+		}
+		a := c.alpha
+		c.alpha *= clamp01(is.bub.v/60 - .5)
+		if b == actTimer {
+			is.drawTimerDot(c, bx, cy, h/2-7)
+		} else {
+			c.icon("stoper", bx, cy, 19, orange, 1)
+		}
+		c.alpha = a
+	}
+}
+
+func (is *island) timerFrac() float32 {
+	t := &is.cfg.Timer
+	if t.Total <= 0 {
+		return 0
+	}
+	return clamp01(float32(t.left(is.now)) / float32(t.Total))
+}
+
+func (is *island) drawTimerDot(c *canvas, cx, cy, r float32) {
+	col := orange
+	if !is.cfg.Timer.running() {
+		col = gray
+	}
+	c.ring(cx, cy, r, 2.6, 1, col, .28)
+	c.ring(cx, cy, r, 2.6, is.timerFrac(), col, 1)
+	if is.cfg.Timer.running() {
+		c.circle(cx, cy, 1.7, col, 1)
+	} else {
+		c.icon("pause", cx, cy, r*1.1, col, 1)
+	}
+}
+
+// --- przyciski ---
+
+func (is *island) round(c *canvas, cx, cy, r float32, ic string, isz float32, bg, fg rgb, ba float32, id string, arg int) {
+	if is.zone(cx-r, cy-r, 2*r, 2*r, id, arg) {
+		ba = min(1, ba+.12)
+		if is.down == id && is.downArg == arg {
+			r *= .93
+		}
+	}
+	if ba > 0 {
+		c.circle(cx, cy, r, bg, ba)
+	}
+	c.icon(ic, cx, cy, isz, fg, 1)
+}
+
+func (is *island) pill(c *canvas, x, y, w, h float32, t string, bg, fg rgb, ba float32, id string, arg int) {
+	if is.zone(x, y, w, h, id, arg) {
+		ba = min(1, ba+.1)
+	}
+	c.rect(x, y, w, h, h/2, bg, ba)
+	c.text(x+w/2, y+h/2+4.6, ellipsis(t, 13, semi, w-14), 13, semi, .5, fg, 1)
+}
+
+// --- strony ---
+
+func (is *island) pageH(p int) float32 {
+	switch p {
+	case pgMedia:
+		if is.media == nil {
+			return 144
+		}
+		return 204
+	case pgAlarm:
+		switch n := len(is.cfg.Alarms); {
+		case is.aed > 0:
+			return 250
+		case n == 0:
+			return 168
+		default:
+			return 46 + float32(min(n, alarmRows))*52 + 50
+		}
+	case pgTimer:
+		if is.cfg.Timer.active() {
+			return 180
+		}
+		return 212
+	case pgStop:
+		return 172
+	case pgSettings:
+		if is.setTab == tabGeneral {
+			return 374
+		}
+		if is.setTab == 1 {
+			return 446
+		}
+		if is.setTab == 2 {
+			if is.discordLinked() {
+				return 276
+			}
+			return 394
+		}
+		return 443
+	case pgNotif:
+		if n := len(is.notifs); n > 0 {
+			return 46 + is.muteH() + float32(min(n, 3))*58 + 50
+		}
+		return 168 + is.muteH()
+	}
+	return 188
+}
+
+func (is *island) drawPage(c *canvas, p int) {
+	is.zone(0, 0, pageW, is.pageH(p), "page", 0)
+	switch p {
+	case pgMedia:
+		is.pageMedia(c)
+	case pgTimer:
+		is.pageTimer(c)
+	case pgStop:
+		is.pageStop(c)
+	case pgAlarm:
+		is.pageAlarm(c)
+	case pgNotif:
+		is.pageNotif(c)
+	case pgSettings:
+		is.pageSettings(c)
+	}
+	cy := is.pageH(p) - 25
+	nav := append(is.visibleTabs(), pgSettings)
+	const step = 32
+	x := float32(22)
+	x += c.text(x, cy+4.6, is.clock(), 13, semi, 0, white, 1) + 7
+	if d := shortDate(is.t); x+measure(d, 12, reg) < pageW-34-float32(len(nav)-1)*step-17 {
+		c.text(x, cy+4.6, d, 12, reg, 0, gray, 1)
+	}
+	for k, i := range nav {
+		ic := tabIcons[i]
+		cx := pageW - 34 - float32(len(nav)-1-k)*step
+		hot := is.zone(cx-16, cy-17, step, 34, "nav", i)
+		on := i == p
+		if on || hot {
+			c.circle(cx, cy, 15, white, map[bool]float32{true: .16, false: .08}[on])
+		}
+		col, al := white, float32(.55)
+		if on || hot {
+			al = 1
+		}
+		if (i == pgTimer && is.cfg.Timer.active()) || (i == pgStop && is.cfg.Stop.running()) || (i == pgAlarm && is.alarmOn()) {
+			col = orange
+		}
+		if i == pgNotif && is.quiet() {
+			ic = "belloff"
+		}
+		c.icon(ic, cx, cy, 17, col, al)
+		if i == pgNotif && !on && is.unseen() > 0 {
+			c.circle(cx+7, cy-7, 3.4, red, 1)
+		}
+	}
+}
+
+func (is *island) alarmOn() bool {
+	for _, a := range is.cfg.Alarms {
+		if a.On || a.Snooze > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+func (is *island) pageMedia(c *canvas) {
+	m := is.media
+	if m == nil {
+		c.rect(20, 22, 56, 56, 13, white, .08)
+		c.icon("note", 48, 50, 28, white, .5)
+		c.text(92, 46, tr("Nothing playing"), 15, semi, 0, white, 1)
+		c.text(92, 66, tr("Play music in any app"), 12.5, reg, 0, gray, 1)
+		return
+	}
+	is.drawArt(c, 20, 20, 60, 13)
+	if is.zone(20, 20, 60, 60, "app", 0) {
+		r := float32(13)
+		if is.cfg.Look.Round {
+			r = 30
+		}
+		c.rect(20, 20, 60, 60, r, pure, .14)
+	}
+	tw := float32(titleW)
+	ty := float32(45)
+	if m.Artist == "" {
+		ty = 54
+	}
+	is.drawTitle(c, ty, m.Title)
+	if is.now < is.hintTill {
+		c.text(94, 65, ellipsis(is.hint, 12, reg, tw), 12, reg, 0, orange, 1)
+	} else {
+		c.text(94, 65, ellipsis(m.Artist, 13.5, reg, tw), 13.5, reg, 0, gray, 1)
+	}
+	is.drawBars(c, pageW-42, 50, 22, is.accent(), 1)
+
+	// oś czasu; przy kręceniu kółkiem na chwilę zastępuje ją suwak głośności
+	mix, al := clamp01(is.volMix.v/100), c.alpha
+	if mix < 1 {
+		c.alpha = al * clamp01(1-mix*1.6)
+		is.drawTimeline(c, m, mix < .3 && is.now >= is.volUntil)
+	}
+	if mix > 0 {
+		c.alpha = al * clamp01(mix*1.6-.6)
+		th := float32(6)
+		if is.now < is.volUntil && is.zone(seekX-6, 88, seekW+12, 26, "vol", 0) || is.dragging && is.dragVol {
+			th = 8
+		}
+		v := max(is.vol, 0)
+		is.drawVolIcon(c, seekX-22, 101, 18)
+		c.rect(seekX, 101-th/2, seekW, th, th/2, white, .2)
+		if v > 0 {
+			c.rect(seekX, 101-th/2, max(th, seekW*v), th, th/2, white, .95)
+		}
+		c.text(seekX+seekW+10, 105.4, fmt.Sprintf("%d%%", int(v*100+.5)), 12, semi, 0, white, 1)
+	}
+	c.alpha = al
+	c.text(22, 142.5, ellipsis(m.AppName, 12, reg, 76), 12, reg, 0, gray, 1)
+	btn := func(cx, r float32, ic string, sz float32, id string, on bool) {
+		if !on {
+			c.icon(ic, cx, 138, sz, white, .25)
+			return
+		}
+		is.round(c, cx, 138, r, ic, sz, white, white, 0, id, 0)
+	}
+	btn(pageW/2-64, 20, "prev", 27, "prev", m.CanPrev)
+	if m.Playing {
+		btn(pageW/2, 23, "pause", 32, "toggle", true)
+	} else {
+		btn(pageW/2, 23, "play", 32, "toggle", true)
+	}
+	btn(pageW/2+64, 20, "next", 27, "next", m.CanNext)
+}
+
+func (is *island) drawTimeline(c *canvas, m *media, live bool) {
+	if m.Dur <= 0 {
+		c.text(pageW/2, 105, tr("This player doesn't share track time"), 11.5, reg, .5, gray, 1)
+		return
+	}
+	pos := m.pos(is.now)
+	f := float32(pos) / float32(m.Dur)
+	drag := is.dragging && !is.dragVol
+	if drag {
+		f = is.dragPos
+		pos = int64(f * float32(m.Dur))
+	}
+	th := float32(5)
+	if live && m.CanSeek && is.zone(seekX-6, 90, seekW+12, 22, "seek", 0) || drag {
+		th = 8
+	}
+	c.rect(seekX, 101-th/2, seekW, th, th/2, white, .2)
+	c.rect(seekX, 101-th/2, max(th, seekW*f), th, th/2, white, .92)
+	if !m.NoTime {
+		c.text(seekX-10, 105, fmtClock(pos/1000), 11.5, reg, 1, gray, 1)
+		c.text(seekX+seekW+10, 105, "-"+fmtClock((m.Dur-pos)/1000), 11.5, reg, 0, gray, 1)
+	}
+}
+
+func (is *island) adjustRow(c *canvas, y float32, id string) {
+	w := float32(pageW-40-3*8) / 4
+	for i, q := range []struct {
+		t string
+		s int
+	}{{"−1:00", -60}, {"−0:10", -10}, {"+0:10", 10}, {"+1:00", 60}} {
+		is.pill(c, 20+float32(i)*(w+8), y, w, 28, q.t, white, white, .14, id, q.s)
+	}
+}
+
+func (is *island) pageTimer(c *canvas) {
+	t := &is.cfg.Timer
+	if !t.active() {
+		is.pageTimerSet(c)
+		return
+	}
+	col := orange
+	if !t.running() {
+		col = gray
+	}
+	left := t.left(is.now)
+	c.ring(52, 50, 27, 5, 1, col, .25)
+	c.ring(52, 50, 27, 5, is.timerFrac(), col, 1)
+	c.icon("timer", 52, 50, 22, col, 1)
+	sz := float32(38)
+	if left >= 3600000 {
+		sz = 31
+	}
+	c.text(96, 56, fmtLeft(left), sz, semi, 0, col, 1)
+	if t.running() {
+		c.text(97, 78, tr("ends at ")+is.t.Add(dur(left)).Format("15:04"), 12.5, reg, 0, gray, 1)
+		is.round(c, pageW-106, 50, 24, "pause", 22, orange, orange, .22, "ttoggle", 0)
+	} else {
+		c.text(97, 78, tr("paused"), 12.5, reg, 0, gray, 1)
+		is.round(c, pageW-106, 50, 24, "play", 21, orange, orange, .22, "ttoggle", 0)
+	}
+	is.round(c, pageW-46, 50, 24, "x", 20, white, white, .16, "tstop", 0)
+	is.adjustRow(c, 98, "tadd")
+}
+
+func (is *island) toggleAt(c *canvas, cx, cy float32, on bool) {
+	if on {
+		c.rect(cx-18, cy-10.5, 36, 21, 10.5, green, 1)
+		c.circle(cx+7.5, cy, 8.7, knob, 1)
+	} else {
+		c.rect(cx-18, cy-10.5, 36, 21, 10.5, white, .2)
+		c.circle(cx-7.5, cy, 8.7, pure, .9)
+	}
+}
+
+func (is *island) pageSettings(c *canvas) {
+	is.tabs(c)
+	if is.setTab == tabGeneral {
+		is.pageGeneral(c)
+		return
+	}
+	if is.setTab == 1 {
+		is.pageLook(c)
+		return
+	}
+	if is.setTab == 2 {
+		is.pageDiscord(c)
+		return
+	}
+	y := float32(52)
+	for _, o := range []struct {
+		v    int
+		t, d string
+	}{
+		{visAuto, tr("Automatic"), tr("Hides when a window is maximized")},
+		{visAlways, tr("Always visible"), tr("Even when nothing is happening")},
+		{visActive, tr("When active"), tr("Stays on during music, timer or stopwatch")},
+		{visHidden, tr("Fully hidden"), tr("Slides out when you point at the top edge")},
+	} {
+		on := is.cfg.Vis == o.v
+		hot := is.zone(14, y, pageW-28, 40, "vis", o.v)
+		if on {
+			c.rect(14, y, pageW-28, 40, 14, white, .12)
+		} else if hot {
+			c.rect(14, y, pageW-28, 40, 14, white, .06)
+		}
+		c.text(26, y+17, o.t, 13, semi, 0, white, 1)
+		c.text(26, y+32, o.d, 11.5, reg, 0, gray, 1)
+		if on {
+			c.circle(pageW-34, y+20, 10, green, 1)
+			c.icon("check", pageW-34, y+20, 13, onGreen, 1)
+		} else {
+			c.ring(pageW-34, y+20, 9, 1.6, 1, white, .3)
+		}
+		y += 42
+	}
+	y += 6
+	for _, o := range []struct {
+		arg int
+		t   string
+		on  bool
+	}{
+		{4, tr("Notification sound"), !is.cfg.NoSound},
+		{0, tr("Expand on hover"), is.cfg.HoverOpen},
+		{1, tr("Show in full screen too"), is.cfg.Full},
+		{2, tr("Scroll wheel changes system volume"), is.cfg.SysVol},
+		{3, tr("Start with Windows"), is.autoOn},
+	} {
+		if is.zone(14, y, pageW-28, 29, "opt", o.arg) {
+			c.rect(14, y, pageW-28, 29, 12, white, .06)
+		}
+		c.text(26, y+19, o.t, 13, reg, 0, white, 1)
+		is.toggleAt(c, pageW-40, y+14.5, o.on)
+		y += 29
+	}
+	is.credits(c, y)
+}
+
+func (is *island) pageStop(c *canvas) {
+	s := &is.cfg.Stop
+	tot := s.total(is.now)
+	sz := float32(42)
+	if tot >= 3600000 {
+		sz = 32
+	}
+	// stała szerokość: cyfry nie skaczą
+	c.text(22, 65, fmtStop(tot), sz, semi, 0, white, 1)
+	if s.running() {
+		is.round(c, pageW-106, 50, 24, "flag", 20, white, white, .16, "slap", 0)
+		is.round(c, pageW-46, 50, 24, "pause", 22, red, red, .25, "stoggle", 0)
+	} else {
+		if s.active() {
+			is.round(c, pageW-106, 50, 24, "reset", 21, white, white, .16, "sreset", 0)
+		}
+		is.round(c, pageW-46, 50, 24, "play", 21, green, green, .25, "stoggle", 0)
+	}
+	if len(s.Laps) == 0 {
+		msg := tr("Ready to start")
+		if s.running() {
+			msg = tr("Press the flag to record a lap")
+		} else if s.active() {
+			msg = tr("Stopped")
+		}
+		c.text(22, lapY+13, msg, 12.5, reg, 0, gray, 1)
+		return
+	}
+	is.drawLaps(c)
+}
+
+func (is *island) drawAppIcon(c *canvas, n *notif, x, y, sz float32) {
+	if n.Icon != nil {
+		c.image(n.Icon, x, y, sz, sz*.22, 1)
+		return
+	}
+	if n.Glyph != "" {
+		c.rect(x, y, sz, sz, sz*.3, white, .12)
+		c.icon(n.Glyph, x+sz/2, y+sz/2, sz*.56, white, 1)
+		return
+	}
+	pal := []rgb{{10, 132, 255}, {94, 92, 230}, {191, 90, 242}, {255, 55, 95}, {255, 159, 10}, {48, 176, 80}, {0, 150, 170}}
+	k := 0
+	for _, r := range n.AppName {
+		k += int(r)
+	}
+	tile, ink := pal[k%len(pal)], pure
+	if themed {
+		tile, ink = orange, onAcc
+	}
+	c.rect(x, y, sz, sz, sz*.3, tile, 1)
+	for _, r := range n.AppName {
+		c.text(x+sz/2, y+sz*.68, string(r), sz*.5, semi, .5, ink, 1)
+		break
+	}
+}
+
+// muteH to wysokość paska wyciszania na stronie powiadomień.
+func (is *island) muteH() float32 {
+	h := float32(0)
+	if t, _, _, _ := is.alert(); t != "" {
+		h += 38
+	}
+	if is.quiet() || is.muteOpen {
+		h += 38
+	}
+	if is.muteOpen {
+		h += float32((min(len(is.cfg.Muted), 6)+2)/3)*34 + 24
+	}
+	return h
+}
+
+func (is *island) drawMute(c *canvas) {
+	y := float32(46)
+	if t, btn, id, hide := is.alert(); t != "" {
+		c.rect(14, y, pageW-28, 32, 16, orange, .16)
+		w, x := measure(btn, 13, semi)+26, float32(pageW-18)
+		if hide {
+			a := float32(.6)
+			if is.zone(pageW-46, y+2, 28, 28, "ahide", 0) {
+				a = 1
+			}
+			c.icon("x", pageW-32, y+16, 12, orange, a)
+			x -= 32
+		}
+		is.pill(c, x-w, y+3, w, 26, btn, orange, onAcc, .9, id, 0)
+		c.text(28, y+20.8, ellipsis(t, 13, semi, x-w-28-8), 13, semi, 0, orange, 1)
+		y += 38
+	}
+	if is.quiet() {
+		t := tr("Muted until you unmute")
+		if u := is.cfg.MuteUntil; u > 0 {
+			d := time.UnixMilli(u)
+			t = tr("Muted until ") + d.Format("15:04")
+			if d.Day() != is.t.Day() {
+				t = tr("Muted until tomorrow, ") + d.Format("15:04")
+			}
+		}
+		c.rect(14, y, pageW-28, 32, 16, orange, .16)
+		c.text(28, y+20.8, t, 13, semi, 0, orange, 1)
+		is.pill(c, pageW-92, y+3, 74, 26, tr("Unmute"), orange, onAcc, .9, "mute", 3)
+		y += 38
+	} else if is.muteOpen {
+		w := float32(pageW-36-2*6) / 3
+		for i, t := range []string{tr("For 1 hour"), tr("Till tomorrow"), tr("Always")} {
+			is.pill(c, 18+float32(i)*(w+6), y, w, 30, t, white, white, .14, "mute", i)
+		}
+		y += 38
+	}
+	if !is.muteOpen {
+		return
+	}
+	w := float32(pageW-36-2*6) / 3
+	for i, m := range is.cfg.Muted[:min(len(is.cfg.Muted), 6)] {
+		x, yy := 18+float32(i%3)*(w+6), y+float32(i/3)*34
+		a := float32(.08)
+		if is.zone(x, yy, w, 28, "munapp", i) {
+			a = .16
+		}
+		c.rect(x, yy, w, 28, 14, white, a)
+		c.icon("belloff", x+16, yy+14, 13, orange, 1)
+		c.text(x+27, yy+18.4, ellipsis(m.Name, 12, reg, w-27-22), 12, reg, 0, white, 1)
+		c.icon("x", x+w-13, yy+14, 10, white, .6)
+	}
+	y += float32((min(len(is.cfg.Muted), 6)+2)/3) * 34
+	ga := float32(.6)
+	if is.zone(18, y-2, pageW-36, 22, "mwin", 0) {
+		ga = 1
+	}
+	c.text(22, y+12, tr("Hide Windows pop-ups: turn off only the banners  ›"), 11.5, reg, 0, white, ga)
+}
+
+func (is *island) pageNotif(c *canvas) {
+	head := tr("Notifications")
+	if is.muteOpen && !is.quiet() {
+		head = tr("Mute notifications")
+	}
+	c.text(22, 33, head, 14, semi, 0, white, 1)
+	mx := float32(pageW - 34)
+	if len(is.notifs) > 0 {
+		mx = pageW - 106
+	}
+	ia := float32(.6)
+	if is.zone(mx-14, 15, 28, 28, "mopen", 0) || is.muteOpen {
+		c.circle(mx, 29, 14, white, .14)
+		ia = 1
+	}
+	c.icon("belloff", mx, 29, 16, map[bool]rgb{true: orange, false: white}[is.quiet()], ia)
+	is.drawMute(c)
+	mh := is.muteH()
+	is.by += mh
+	c.oy += mh * c.s
+	defer func() { is.by -= mh; c.oy -= mh * c.s }()
+	if len(is.notifs) == 0 {
+		if is.accessBad {
+			c.text(22, 62, tr("Windows isn't sharing notifications yet."), 12.5, reg, 0, gray, 1)
+			is.pill(c, 20, 78, pageW-40, 34, tr("Allow in Settings"), white, white, .14, "naccess", 0)
+		} else {
+			c.icon("bell", pageW/2, 68, 26, white, .35)
+			c.text(pageW/2, 104, tr("No new notifications"), 12.5, reg, .5, gray, 1)
+		}
+		return
+	}
+	if is.zone(pageW-84, 16-mh, 66, 26, "nclear", 0) {
+		c.rect(pageW-84, 16-mh, 66, 26, 13, white, .1)
+	}
+	c.text(pageW-51, 33-mh, tr("Clear"), 12.5, reg, .5, gray, 1)
+	for k := 0; k < 3 && k+is.scroll < len(is.notifs); k++ {
+		i := k + is.scroll
+		n := is.notifs[i]
+		y := 46 + float32(k)*58
+		if is.zone(12, y, pageW-24, 54, "nopen", i) {
+			c.rect(12, y, pageW-24, 54, 16, white, .08)
+		}
+		is.drawAppIcon(c, n, 22, y+10, 34)
+		tt := n.Title
+		if tt == "" {
+			tt = n.AppName
+		}
+		ago := fmtAgo(is.now - n.At)
+		aw := measure(ago, 11, reg)
+		c.text(pageW-48, y+22, ago, 11, reg, 1, gray, 1)
+		c.text(68, y+23, ellipsis(tt, 13, semi, pageW-48-68-aw-8), 13, semi, 0, white, 1)
+		bd := n.Body
+		if bd == "" {
+			bd = n.AppName
+		}
+		bw := float32(pageW - 48 - 68)
+		if n.Chat {
+			bw -= 30
+		}
+		if l := wrap(bd, 12.5, reg, bw, 1); len(l) > 0 {
+			c.text(68, y+41, l[0], 12.5, reg, 0, gray, 1)
+		}
+		if n.Chat {
+			ra := float32(.6)
+			if is.zone(pageW-74, y+25, 26, 26, "nreply", i) {
+				c.circle(pageW-61, y+38, 12, white, .16)
+				ra = 1
+			}
+			c.icon("reply", pageW-61, y+38, 14, white, ra)
+		}
+		aa := float32(.4)
+		if is.zone(pageW-44, y+12, 30, 30, "ndel", i) {
+			c.circle(pageW-29, y+27, 12, white, .16)
+			aa = 1
+		}
+		c.icon("x", pageW-29, y+27, 13, white, aa)
+	}
+	if n := len(is.notifs); n > 3 {
+		h := float32(3*58 - 8)
+		th := h * 3 / float32(n)
+		c.rect(pageW-8, 46+(h-th)*float32(is.scroll)/float32(n-3), 3, th, 1.5, white, .3)
+	}
+}
+
+// --- baner ---
+
+func (is *island) bannerBody(n *notif) []string {
+	if r := is.rep; r != nil && r.n == n && r.state == "fail" {
+		return wrap(r.msg, 13, reg, pageW-72-22, 4)
+	}
+	return wrap(n.Body, 13, reg, pageW-72-22, 3)
+}
+
+func (is *island) bannerH(n *notif) float32 {
+	if n == nil {
+		return 80
+	}
+	h := float32(44)
+	if n.Title != "" {
+		h += 18
+	}
+	h += float32(len(is.bannerBody(n)))*17 + 12 + 34 + 14
+	return max(h, 124)
+}
+
+func (is *island) drawBanner(c *canvas, n *notif) {
+	H := is.bannerH(n)
+	is.zone(0, 0, pageW, H, "bopen", 0)
+	is.drawAppIcon(c, n, 20, 20, 40)
+	when := fmtAgo(is.now - n.At)
+	src := n.AppName
+	if n.Where != "" {
+		src += " · " + tr(n.Where)
+	}
+	c.text(72, 33, ellipsis(src, 12, reg, pageW-72-88), 12, reg, 0, gray, 1)
+	tx := float32(pageW - 24)
+	if !n.Own && !n.Sticky && (is.rep == nil || is.rep.n != n) {
+		tx = pageW - 48
+		ma := float32(.5)
+		if is.zone(pageW-45, 15, 28, 28, "bmute", 0) {
+			c.circle(pageW-31, 29, 13, white, .14)
+			ma = 1
+		}
+		c.icon("belloff", pageW-31, 29, 15, white, ma)
+	}
+	c.text(tx, 33, when, 12, reg, 1, gray, 1)
+	y := float32(52)
+	if n.Title != "" {
+		c.text(72, y, ellipsis(n.Title, 14.5, semi, pageW-72-22), 14.5, semi, 0, white, 1)
+		y += 18
+	}
+	for _, l := range is.bannerBody(n) {
+		c.text(72, y, l, 13, reg, 0, soft, 1)
+		y += 17
+	}
+	y = H - 14 - 34
+	type b struct {
+		t, id string
+		arg   int
+	}
+	var bs []b
+	if r := is.rep; r != nil && r.n == n {
+		if r.state != "fail" {
+			is.drawReply(c, r, y)
+			return
+		}
+		bs = []b{{tr("Back"), "rback", 0}, {tr("Open app"), "ropen", 0}, {tr("Close"), "rcancel", 0}}
+	}
+	switch {
+	case bs != nil:
+	case n.Chat:
+		bs = []b{{tr("Reply"), "breply", 0}, {tr("Open"), "bopen", 0}, {tr("Ignore"), "bignore", 0}}
+	case n.Undo != nil:
+		bs = []b{{tr("Undo"), "bundo", 0}, {"OK", "bclose", 0}}
+	case n.Own && n.URI != "":
+		bs = []b{{tr("Open Settings"), "bopen", 0}, {tr("Not now"), "bclose", 0}}
+	case n.Own:
+		bs = []b{{"OK", "bclose", 0}}
+	case len(n.Actions) > 0:
+		for i, t := range n.Actions[:min(3, len(n.Actions))] {
+			bs = append(bs, b{t, "bact", i})
+		}
+		if len(bs) < 3 && !n.Sticky {
+			bs = append(bs, b{tr("Dismiss"), "bclose", 0})
+		}
+	default:
+		bs = []b{{tr("Open"), "bopen", 0}, {tr("Dismiss"), "bclose", 0}}
+	}
+	w := (pageW - 36 - 8*float32(len(bs)-1)) / float32(len(bs))
+	for i, q := range bs {
+		is.pill(c, 18+float32(i)*(w+8), y, w, 34, q.t, white, white, .14, q.id, q.arg)
+	}
+}
+
+// drawReply rysuje pole odpowiedzi w miejscu przycisków banera.
+func (is *island) drawReply(c *canvas, r *reply, y float32) {
+	is.zone(0, 0, pageW, y+48, "page", 0)
+	if r.state == "open" || r.state == "type" { // cofnij do wyboru: Reply / Open / Ignore
+		is.round(c, 35, y+17, 17, "back", 17, white, white, .12, "rback", 0)
+	}
+	if r.state != "type" {
+		t, al := tr("Opening chat…"), float32(.7)
+		switch r.state {
+		case "send":
+			t = tr("Sending…")
+		case "ok":
+			t, al = tr("Sent"), 1
+			w := measure(t, 13.5, semi)
+			c.icon("check", pageW/2-w/2-14, y+17, 17, green, 1)
+		}
+		c.text(pageW/2, y+21.6, t, 13.5, semi, .5, white, al)
+		return
+	}
+	const fx, fw = 18 + 42, pageW - 36 - 2*42
+	ba := float32(.12)
+	if is.zone(fx, y, fw, 34, "rfield", 0) || is.focused {
+		ba = .17
+	}
+	c.rect(fx, y, fw, 34, 17, white, ba)
+	e := &r.ed
+	if len(e.txt) == 0 {
+		who := r.n.Title
+		if who == "" {
+			who = r.n.AppName
+		}
+		c.text(fx+16, y+21.8, ellipsis(tr("Reply to ")+who, 13, reg, fw-32), 13, reg, 0, gray, 1)
+	}
+	t, cx := e.visible(13, fw-34)
+	if e.all && len(t) > 0 {
+		c.rect(fx+14, y+7, measure(t, 13, reg)+4, 20, 4, blue, .7)
+	}
+	c.text(fx+16, y+21.8, t, 13, reg, 0, white, 1)
+	if is.focused && !e.all && math.Mod(is.anim, 1) < .55 {
+		c.rect(fx+16+cx, y+8, 1.6, 18, .8, white, 1)
+	}
+	if len(splitWords(e.String())) > 0 {
+		is.round(c, pageW-35, y+17, 17, "send", 17, blue, onBlue, .9, "rsend", 0)
+	} else {
+		c.circle(pageW-35, y+17, 17, white, .1)
+		c.icon("send", pageW-35, y+17, 17, white, .35)
+	}
+}
+
+func (is *island) drawRing(c *canvas) {
+	is.zone(0, 0, pageW, 80, "page", 0)
+	p := float32(.5 + .5*math.Sin(is.anim*6))
+	c.circle(42, 40, 23+2.5*p, orange, .25)
+	c.circle(42, 40, 22, orange, 1)
+	sx := float32(math.Sin(is.anim*38)) * 1.2 * p
+	t1, t2, ic, b1, b2 := tr("Timer"), tr("Time's up"), "timer", tr("Repeat"), tr("Stop")
+	if is.ring != "timer" {
+		var a alarm
+		if is.ringAlarm < len(is.cfg.Alarms) {
+			a = is.cfg.Alarms[is.ringAlarm]
+		}
+		t1, t2, ic, b1, b2 = tr("Alarm"), fmt.Sprintf("%02d:%02d", a.H, a.M), "alarm", tr("Snooze"), tr("Stop")
+	}
+	if is.ring != "timer" && is.ringAlarm < len(is.cfg.Alarms) && is.cfg.Alarms[is.ringAlarm].Label != "" {
+		t1 = is.cfg.Alarms[is.ringAlarm].Label
+	}
+	c.icon(ic, 42+sx, 40, 24, onAcc, 1)
+	c.text(78, 36, ellipsis(t1, 15.5, semi, 96), 15.5, semi, 0, white, 1)
+	c.text(78, 56, t2, 13.5, reg, 0, gray, 1)
+	is.pill(c, pageW-18-80-8-84, 22, 84, 36, b1, white, white, .16, "ringagain", 0)
+	is.pill(c, pageW-18-80, 22, 80, 36, b2, orange, onAcc, .94, "ringstop", 0)
+}
