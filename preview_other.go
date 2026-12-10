@@ -244,6 +244,15 @@ func main() {
 		},
 		"1a_batt":    func(is *island) { is.setBattery(battery{ok: true, pct: .64}); med(is); page(is, pgMedia) },
 		"1b_battchg": func(is *island) { is.setBattery(battery{ok: true, pct: .3, charging: true}); page(is, pgTimer) },
+		"1j_charge": func(is *island) {
+			is.setBattery(battery{ok: true, pct: .7})
+			is.setBattery(battery{ok: true, pct: .7, charging: true})
+		},
+		"1k_chargenotch": func(is *island) {
+			notch(is)
+			is.setBattery(battery{ok: true, pct: .7})
+			is.setBattery(battery{ok: true, pct: .7, charging: true})
+		},
 		"1d_nav": func(is *island) {
 			is.cfg.Look.Dots = true
 			page(is, pgTimer)

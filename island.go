@@ -11,7 +11,7 @@ import (
 
 const (
 	appName    = "Dynamic Island"
-	appVersion = "1.3" // musi się zgadzać z tagiem wydania na GitHubie (v1.3)
+	appVersion = "1.4" // musi się zgadzać z tagiem wydania na GitHubie (v1.4)
 	appAuthor  = "noxxy"
 )
 
@@ -146,6 +146,7 @@ const (
 	vPage
 	vBanner
 	vRing
+	vHud // krótki komunikat, np. podłączona ładowarka
 )
 
 const (
@@ -201,6 +202,9 @@ type island struct {
 	media         *media
 	lyr           lyricsState
 	batt          battery
+	battSeen      bool   // był już pierwszy odczyt baterii (start programu to nie podłączenie ładowarki)
+	hud           string // krótki komunikat: "charge"
+	hudUntil      int64
 	mediaPausedAt int64
 	mediaSeen     bool // coś grało od startu programu
 	peekUntil     int64
@@ -379,6 +383,9 @@ func (is *island) pick() viewKey {
 	if is.banner != nil {
 		return viewKey{vBanner, is.banner.ID}
 	}
+	if is.hudOn() {
+		return viewKey{vHud, 0}
+	}
 	if is.open {
 		return viewKey{vPage, int64(is.cfg.Page)}
 	}
@@ -461,6 +468,8 @@ func (is *island) baseSize(k viewKey) (w, h, y, r float32) {
 		return pageW, is.bannerH(is.banner), y, 32
 	case vRing:
 		return pageW, 80, y, 40
+	case vHud:
+		return hudW, hudH, y, hudH / 2
 	}
 	return 100, 30, y, 15
 }
@@ -702,9 +711,6 @@ func (is *island) setMedia(m *media) {
 		is.peekUntil = is.now + 3500
 	}
 }
-
-// setBattery: Windows co jakiś czas podaje stan baterii.
-func (is *island) setBattery(b battery) { is.batt = b }
 
 // addNotif dodaje powiadomienie do listy; pop = wysuń baner.
 func (is *island) addNotif(n *notif, pop bool) {
@@ -1272,6 +1278,8 @@ func (is *island) click(id string, arg int) {
 		case actStop:
 			is.openPage(pgStop)
 		}
+	case "hud":
+		is.hudUntil = now
 	case "nav":
 		is.openPage(arg)
 		is.p.Save()

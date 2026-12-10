@@ -513,6 +513,11 @@ func (a *app) wndProc(h, msg, wp, lp uintptr) uintptr {
 			}
 		}
 		return 0
+	case 0x218: // WM_POWERBROADCAST: PBT_APMPOWERSTATUSCHANGE, np. podłączona ładowarka
+		if wp == 0xA {
+			a.is.setBattery(readBattery())
+		}
+		return 1
 	case 0x7E, 0x2E0, 0x1A:
 		a.refreshMonitor()
 		return 0

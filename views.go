@@ -188,6 +188,9 @@ func (is *island) view(c *canvas, k viewKey, px, py int) {
 	case vRing:
 		is.origin(c, -pageW/2, is.y.v, px, py)
 		is.drawRing(c)
+	case vHud:
+		is.origin(c, -is.w.v/2, is.y.v, px, py)
+		is.drawHud(c)
 	}
 }
 
