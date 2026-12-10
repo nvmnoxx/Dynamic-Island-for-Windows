@@ -192,6 +192,18 @@ func TestAccentEverywhere(t *testing.T) {
 			is.rep.until = is.now + 99999
 		},
 		"ring": func(is *island) { is.startRing("timer", 0) },
+		"updates": func(is *island) {
+			is.setTab = tabUpdates
+			is.upd.state, is.upd.rel = "new", newRel("9.9")
+			is.openPage(pgSettings)
+		},
+		"updget": func(is *island) {
+			is.setTab = tabUpdates
+			is.upd.state, is.upd.rel, is.upd.pct = "get", newRel("9.9"), .5
+			is.openPage(pgSettings)
+		},
+		"updask": func(is *island) { is.updateResult(newRel("9.9"), nil) },
+		"updbar": func(is *island) { is.updateResult(newRel("9.9"), nil); is.installUpdate(true); is.upd.pct = .5 },
 	}
 	odd := func(is *island) int {
 		c, _, _ := frame(is, 1.5)

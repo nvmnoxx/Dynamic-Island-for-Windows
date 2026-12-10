@@ -860,7 +860,7 @@ func TestTranslations(t *testing.T) {
 			}
 		}
 	}
-	for _, l := range [][]string{tabNames, {"General", "Display", "Appearance"}} {
+	for _, l := range [][]string{tabNames, {"General", "Display", "Appearance", "Updates"}, updMsgs} {
 		for _, s := range l {
 			if pl[s] == "" {
 				t.Error("brak", s)
