@@ -87,7 +87,7 @@ var pl = map[string]string{
 	// aktualizacje
 	"Updates": "Aktualizacje", "Not checked yet": "Jeszcze nie sprawdzano", "Checking for updates…": "Sprawdzam aktualizacje…",
 	"You're up to date, checked at %s": "Masz najnowszą wersję, sprawdzono o %s", "Version %s is available": "Dostępna jest wersja %s",
-	"Downloading version %s…": "Pobieram wersję %s…", "Restarting…": "Uruchamiam ponownie…", "Version %s is installed": "Zainstalowano wersję %s", "Restart now": "Uruchom ponownie", "What's new in %s": "Co nowego w %s",
+	"Downloading version %s…": "Pobieram wersję %s…", "Installing version %s…": "Instaluję wersję %s…", "Installing…": "Instaluję…", "Restarting…": "Uruchamiam ponownie…", "Version %s is installed": "Zainstalowano wersję %s", "Restart now": "Uruchom ponownie", "What's new in %s": "Co nowego w %s",
 	"Check for updates": "Sprawdź aktualizacje", "Checking…": "Sprawdzam…", "Update to %s": "Zaktualizuj do %s", "Try again": "Spróbuj ponownie",
 	"Check for updates automatically": "Sprawdzaj aktualizacje automatycznie", "Install updates automatically": "Instaluj aktualizacje automatycznie",
 	"Updates come from GitHub. Your settings stay.": "Aktualizacje pochodzą z GitHuba. Ustawienia zostają.",
@@ -100,6 +100,8 @@ var pl = map[string]string{
 	msgBad:   "Pobrany plik jest uszkodzony. Spróbuj ponownie.",
 	msgWrite: "Nie udało się podmienić pliku programu. Pobierz nową wersję z GitHuba.",
 	msgStart: "Aktualizacja jest zainstalowana i zadziała przy następnym uruchomieniu programu.",
+	msgAdmin: "Folder programu wymaga zgody administratora. Kliknij Spróbuj ponownie i zezwól.",
+	msgBlock: "Antywirus zablokował nową wersję. Pobierz ją z GitHuba.",
 	// menu i start
 	"Settings": "Ustawienia", "Receive notifications": "Odbieraj powiadomienia", "Notification access…": "Zgoda na powiadomienia…", "Open log folder": "Folder z dziennikiem błędów", "Quit ": "Zamknij ",
 	" is running": " działa", "Click the island to expand it. Right-click to open the menu.": "Kliknij wyspę, żeby ją rozwinąć. Prawy przycisk myszy otwiera menu.",

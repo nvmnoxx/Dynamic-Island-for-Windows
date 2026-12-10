@@ -33,6 +33,7 @@ One portable `.exe` with no installer and no dependencies. Written in Go with no
 
 **Updates**
 - Checks GitHub for a new version and tells you on the island. One click downloads it, replaces the program file and restarts
+- If an antivirus or OneDrive holds the file for a moment, it waits and tries again. If the `.exe` is in a folder like Program Files, Windows asks for administrator permission first
 - Check by hand in **Settings → Updates**, or let it install new versions by itself
 
 ![Themes](docs/themes.png)
@@ -56,6 +57,8 @@ Requirements: Windows 11, 64-bit.
 - To switch between the island and the notch, open **Settings → Appearance → Style**.
 
 When a new version is out, the island shows a notification. Click **Update**: it downloads the new version from GitHub, checks that the file is complete, replaces its own `.exe` and starts again. Your settings stay. In **Settings → Updates** you can check by hand, turn on *Install updates automatically*, or turn off *Check for updates automatically*.
+
+If the `.exe` is in a folder that needs administrator rights, such as Program Files, Windows asks for permission when you click **Update**. Automatic updates never ask by themselves: they show the notification instead. If your antivirus blocks the new version, the island tells you, and you can download it from GitHub by hand.
 
 You can also update by hand: quit from the right-click menu, replace the `.exe` and start it again.
 

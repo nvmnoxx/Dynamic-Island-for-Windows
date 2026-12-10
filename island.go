@@ -11,7 +11,7 @@ import (
 
 const (
 	appName    = "Dynamic Island"
-	appVersion = "1.2" // musi się zgadzać z tagiem wydania na GitHubie (v1.2)
+	appVersion = "1.3" // musi się zgadzać z tagiem wydania na GitHubie (v1.3)
 	appAuthor  = "noxxy"
 )
 
@@ -69,9 +69,9 @@ type platform interface {
 	ReplyCancel(n *notif)
 	DiscordConnect(id, secret string) // puste id = rozłącz
 	Autostart(set, on bool) bool
-	CheckUpdate()               // wynik wraca przez updateResult
-	InstallUpdate(r *ghRelease) // pobiera i podmienia plik programu: updateProgress, updateReady albo updateFailed
-	Restart()                   // uruchamia program od nowa (po aktualizacji)
+	CheckUpdate()                          // wynik wraca przez updateResult
+	InstallUpdate(r *ghRelease, user bool) // pobiera i podmienia plik programu: updateProgress, updateReady albo updateFailed; user = kliknięte
+	Restart()                              // uruchamia program od nowa (po aktualizacji)
 }
 
 // reply to trwające odpisywanie na wiadomość.

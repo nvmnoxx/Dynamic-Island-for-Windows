@@ -63,7 +63,7 @@ Model i widoki nie zależą od platformy (`island`). Interfejs `platform` ma dwi
 - `ruler.go`: minutnik na podziałce (kółko, przeciąganie, limit `maxTimer` = 2:00:00)
 - `laps.go`: przewijany pasek flag stopera; `marquee.go`: przewijanie długiego tytułu utworu (tylko na rozwiniętej karcie)
 - `blur.go`, `blur_windows.go`: rozmyte tło (zrzut ekranu spod wyspy, okno wyłączone z przechwytywania przez `WDA_EXCLUDEFROMCAPTURE`; gdy system odmówi, `noBlur`)
-- `update.go`: aktualizacje z GitHub Releases (najnowsze wydanie, pobranie, kontrola rozmiaru i SHA-256, zakładka Ustawienia → Aktualizacje); `update_windows.go`: sprawdzanie i pobieranie w tle, podmiana `.exe`, ponowne uruchomienie
+- `update.go`: aktualizacje z GitHub Releases (najnowsze wydanie, pobranie do `%TEMP%`, kontrola rozmiaru i SHA-256, podmiana pliku `swapExe` z ponawianiem, zakładka Ustawienia → Aktualizacje). Podmiana: działający `.exe` przemianowany na `.old`, nowy zapisany od zera pod nazwą programu z bajtów sprawdzonych skrótem. `update_windows.go`: sprawdzanie i pobieranie w tle, ponowne uruchomienie; folder bez prawa zapisu (np. Program Files): ten sam program uruchomiony przez UAC z `/install <plik> <sha256>` podmienia tylko własny plik. Zgoda administratora tylko po kliknięciu, nigdy w tle
 - `clocks.go`, `edit.go`, `chat.go`, `discord.go`, `sound.go`, `canvas.go`, `font.go`, `icons.go`, `lang.go`
 - Windows: `main_windows.go` (okno, pętla, czcionki Segoe UI), `winapi_windows.go`, `system_windows.go` (powiadomienia, UIA), `player_windows.go` (SMTC, głośność aplikacji), `reply_windows.go`, `clipboard_windows.go`, `discord_windows.go` (lokalne RPC Discorda)
 - `vt_windows.go`: indeksy vtable i IID, generowane przez `gen_vt.py` z metadanych windows-rs
@@ -76,4 +76,5 @@ Dane użytkownika: `%APPDATA%\Dynamic Island` (`ustawienia.json`, `discord.dat`,
 
 - 1.1: aktualizacje z GitHuba (sprawdzanie przy starcie i co 6 godzin, aktualizacja jednym kliknięciem, opcjonalnie automatyczna).
 - 1.2: styl Notch (wycięcie przyklejone do górnej krawędzi, druga aktywność jako mały notch obok, animowane przełączanie).
+- 1.3: naprawiona aktualizacja („Nie udało się podmienić pliku programu”): pobieranie do `%TEMP%`, dłuższe ponawianie przy blokadzie przez antywirusa lub OneDrive, zgoda administratora dla Program Files, osobny komunikat, gdy antywirus zablokuje plik, „Instaluję…” po pobraniu. Wersje 1.1 i 1.2 aktualizują się jeszcze starym kodem, więc przejście na 1.3 może wymagać ręcznego pobrania.
 - Repozytorium opublikowane: `main` z wersją 1.2, `.gitignore`, licencja MIT, sekcja *Author* w README, w testach bez prawdziwych imion. `SECURITY.md`: luki zgłaszane prywatnie przez Security → Report a vulnerability. Reguły na GitHubie blokują usuwanie i force push `main` oraz zmianę tagów `v*`.

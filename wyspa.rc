@@ -1,8 +1,8 @@
 1 ICON "wyspa.ico"
 1 24 "wyspa.manifest"
 1 VERSIONINFO
-FILEVERSION 1,2,0,0
-PRODUCTVERSION 1,2,0,0
+FILEVERSION 1,3,0,0
+PRODUCTVERSION 1,3,0,0
 FILEOS 0x40004
 FILETYPE 1
 BEGIN
@@ -12,8 +12,8 @@ BEGIN
     BEGIN
       VALUE "FileDescription", "Dynamic Island"
       VALUE "ProductName", "Dynamic Island"
-      VALUE "FileVersion", "1.2"
-      VALUE "ProductVersion", "1.2"
+      VALUE "FileVersion", "1.3"
+      VALUE "ProductVersion", "1.3"
       VALUE "OriginalFilename", "Dynamic Island.exe"
     END
   END

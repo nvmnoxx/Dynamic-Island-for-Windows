@@ -622,6 +622,10 @@ func main() {
 	runtime.LockOSThread()
 	debug.SetGCPercent(60)
 	a := &A
+	// pobraną wersję podmienia ten sam program uruchomiony jako administrator, gdy folder tego wymaga
+	if len(os.Args) == 4 && os.Args[1] == "/install" {
+		os.Exit(installAsAdmin(os.Args[2], os.Args[3]))
+	}
 	exePath, _ = os.Executable()
 	// po aktualizacji poprzednia wersja jeszcze się zamyka: chwilę na nią czekamy
 	updated := len(os.Args) > 1 && os.Args[1] == "/updated"

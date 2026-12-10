@@ -11,6 +11,7 @@ import (
 	"image/png"
 	"math"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -32,15 +33,15 @@ func (n *nop) Volume(seq int, d, a float32) { n.log = append(n.log, "vol") }
 func (n *nop) Focus(on bool) {
 	n.log = append(n.log, map[bool]string{true: "focus", false: "blur"}[on])
 }
-func (n *nop) Clipboard() string            { return "wklejone\nżółć" }
-func (n *nop) ReplyStart(x *notif)          { n.log = append(n.log, "rstart") }
-func (n *nop) ReplySend(x *notif, t string) { n.log = append(n.log, "rsend:"+t) }
-func (n *nop) ReplyCancel(x *notif)         { n.log = append(n.log, "rcancel") }
-func (n *nop) DiscordConnect(id, s string)  { n.log = append(n.log, "dc:"+id) }
-func (n *nop) Autostart(set, on bool) bool  { return on }
-func (n *nop) CheckUpdate()                 { n.log = append(n.log, "upd:check") }
-func (n *nop) InstallUpdate(r *ghRelease)   { n.log = append(n.log, "upd:get:"+r.Ver) }
-func (n *nop) Restart()                     { n.log = append(n.log, "restart") }
+func (n *nop) Clipboard() string                     { return "wklejone\nżółć" }
+func (n *nop) ReplyStart(x *notif)                   { n.log = append(n.log, "rstart") }
+func (n *nop) ReplySend(x *notif, t string)          { n.log = append(n.log, "rsend:"+t) }
+func (n *nop) ReplyCancel(x *notif)                  { n.log = append(n.log, "rcancel") }
+func (n *nop) DiscordConnect(id, s string)           { n.log = append(n.log, "dc:"+id) }
+func (n *nop) Autostart(set, on bool) bool           { return on }
+func (n *nop) CheckUpdate()                          { n.log = append(n.log, "upd:check") }
+func (n *nop) InstallUpdate(r *ghRelease, user bool) { n.log = append(n.log, "upd:get:"+r.Ver) }
+func (n *nop) Restart()                              { n.log = append(n.log, "restart") }
 
 func previewFonts() {
 	fonts = &fontSet{cache: map[glyphKey]*sprite{}, picked: map[rune]*ttf{}}
@@ -437,6 +438,28 @@ func main() {
 			is.upd.state, is.upd.rel, is.upd.restartAt = "restart", sampleRelease(), is.now+1e9
 			page(is, pgSettings)
 		},
+		"7d_updinst": func(is *island) {
+			is.setTab = tabUpdates
+			is.upd.state, is.upd.rel, is.upd.pct = "get", sampleRelease(), 1
+			page(is, pgSettings)
+		},
+		"7e_updadmin": func(is *island) {
+			is.setTab = tabUpdates
+			is.upd.state, is.upd.rel, is.upd.err, is.upd.failed = "error", sampleRelease(), msgAdmin, "get"
+			page(is, pgSettings)
+		},
+		"7f_updblock": func(is *island) {
+			is.cfg.NoUpdCheck = true
+			is.updateResult(sampleRelease(), nil)
+			is.click("bupdate", 0)
+			is.updateFailed(updFail(msgBlock, nil))
+		},
+		"7g_updinstbar": func(is *island) {
+			is.cfg.NoUpdCheck = true
+			is.updateResult(sampleRelease(), nil)
+			is.click("bupdate", 0)
+			is.upd.pct = 1
+		},
 		"7b_updchk": func(is *island) {
 			is.setTab = tabUpdates
 			is.cfg.NoUpdCheck, is.cfg.AutoUpdate = false, true
@@ -470,9 +493,12 @@ func main() {
 	}
 }
 
+// sampleRelease: wydanie zawsze nowsze od programu, inaczej podgląd nie pokaże banera.
 func sampleRelease() *ghRelease {
-	return &ghRelease{Tag: "v1.2", Ver: "1.2", Page: "https://github.com/" + updRepo + "/releases/tag/v1.2",
-		URL: "https://github.com/" + updRepo + "/releases/download/v1.2/Dynamic.Island.exe", Size: 7000000,
+	n := append(verNum(appVersion), 0)[:2]
+	v := strconv.Itoa(n[0]) + "." + strconv.Itoa(n[1]+1)
+	return &ghRelease{Tag: "v" + v, Ver: v, Page: "https://github.com/" + updRepo + "/releases/tag/v" + v,
+		URL: "https://github.com/" + updRepo + "/releases/download/v" + v + "/Dynamic.Island.exe", Size: 7000000,
 		Notes: "## What's new\r\n\r\n- Automatic updates from GitHub, right from the island\r\n- **Faster** blur on large screens\r\n- Fixed [alarm labels](https://example.com) in Polish\r\n- Smaller download"}
 }
 
