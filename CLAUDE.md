@@ -62,4 +62,4 @@ Dane użytkownika: `%APPDATA%\Dynamic Island` (`ustawienia.json`, `discord.dat`,
 
 - 1.1: aktualizacje z GitHuba (sprawdzanie przy starcie i co 6 godzin, aktualizacja jednym kliknięciem, opcjonalnie automatyczna).
 - 1.2: styl Notch (wycięcie przyklejone do górnej krawędzi, druga aktywność jako mały notch obok, animowane przełączanie).
-- Repozytorium przygotowane do publikacji: `main` z wersją 1.2, `.gitignore`, licencja MIT, sekcja *Author* w README, w testach bez prawdziwych imion.
+- Repozytorium opublikowane: `main` z wersją 1.2, `.gitignore`, licencja MIT, sekcja *Author* w README, w testach bez prawdziwych imion. `SECURITY.md`: luki zgłaszane prywatnie przez Security → Report a vulnerability. Reguły na GitHubie blokują usuwanie i force push `main` oraz zmianę tagów `v*`.
