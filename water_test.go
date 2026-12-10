@@ -25,10 +25,18 @@ func TestWater(t *testing.T) {
 	if is.w.v != waterW {
 		t.Fatal("szerokość", is.w.v)
 	}
+	frame(is, 1.5)
+	for _, z := range is.zones { // przełącznik przypomnień jest tylko w ustawieniach strony
+		if z.id == "won" {
+			t.Fatal("przełącznik na stronie")
+		}
+	}
+	at = hit(t, is, at, "wset", 0)
 	at = hit(t, is, at, "won", 0) // włączenie: pierwsze przypomnienie za godzinę
 	if d := is.waterNext() - is.now; !w.On || d < 3599000 || d > 3600000 {
 		t.Fatal("włączenie", w.On, is.waterNext()-is.now)
 	}
+	at = hit(t, is, at, "wset", 0)
 	at = hit(t, is, at, "wdrink", 0)
 	at = hit(t, is, at, "wdrink", 0)
 	if w.total() != 500 || len(is.cfg.Water.Drinks) != 2 {

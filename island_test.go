@@ -1141,3 +1141,40 @@ func TestVolumeFromWindows(t *testing.T) {
 		t.Fatal("zgubione polecenie", is.vol)
 	}
 }
+
+// TestSlideNoOverlap: przy przesuwaniu stron o różnej szerokości (pogoda → ustawienia) treści
+// nie nachodzą na siebie, a strona, która odjeżdża, na końcu cała chowa się za krawędzią wyspy.
+func TestSlideNoOverlap(t *testing.T) {
+	is, _ := mk()
+	at := run(is, base, .5)
+	is.mouse(0, 20)
+	is.openPage(pgWeather)
+	at = run(is, at, 1)
+	if is.key != (viewKey{vPage, pgWeather}) {
+		t.Fatal("pogoda", is.key)
+	}
+	is.navStep(1) // z pogody na ustawienia
+	nav := is.navPages()
+	seen := 0
+	for i := 0; i < 90; i++ {
+		at = at.Add(time.Second / 60)
+		is.tick(at, 1.0/60)
+		l := is.slideBodies(nav, is.slide.v/100)
+		if len(l) == 2 {
+			seen++
+			a, b := l[0], l[1]
+			wa, wb := is.pageSpan(nav[a.k]), is.pageSpan(nav[b.k])
+			if b.off-a.off < (wa+wb)/2 {
+				t.Fatalf("klatka %d: strony nachodzą (%.0f < %.0f)", i, b.off-a.off, (wa+wb)/2)
+			}
+		}
+	}
+	if seen == 0 || is.cfg.Page != pgSettings {
+		t.Fatal("brak przejścia", seen, is.cfg.Page)
+	}
+	// tuż przed końcem pogoda jest już poza wyspą (wyspa ma szerokość ustawień)
+	l := is.slideBodies(nav, float32(len(nav)-1)-.001)
+	if a := l[0]; a.off+is.pageSpan(nav[a.k])/2 > -is.w.v/2+1 {
+		t.Fatal("pogoda widoczna na końcu", a.off)
+	}
+}

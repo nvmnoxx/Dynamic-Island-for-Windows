@@ -24,7 +24,7 @@ One portable `.exe` with no installer and no dependencies. Written in Go with no
 - When you plug in the charger, the island briefly shows *Charging* and the battery level (only on PCs with a battery)
 
 **Water, to-do and weather**
-- **Water:** count glasses with one click and see today's total and chart. Reminders are off until you turn them on: then the island reminds you every hour (you choose the interval), between 8:00 and 22:00, until you reach your daily goal. *In 15 min* snoozes the reminder
+- **Water:** count glasses with one click and see today's total and chart. Reminders are off until you turn them on under **Settings** on the water page: then the island reminds you every hour (you choose the interval), between 8:00 and 22:00, until you reach your daily goal. *In 15 min* snoozes the reminder
 - **To-Do:** a short list of today's tasks with a counter. Tasks you check off are removed the next day
 - **Weather:** pick your city and see the temperature, the next 10 hours, rain chance, wind, humidity and air quality (from [Open-Meteo](https://open-meteo.com), no account needed)
 

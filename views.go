@@ -556,17 +556,41 @@ func (is *island) drawBodies(c *canvas, p int, px, py int) {
 		is.drawBody(c, p, 0, px, py)
 		return
 	}
-	step := is.w.v + 40
 	zones := is.addZones
-	for k := int(math.Floor(float64(pos))); k <= int(math.Ceil(float64(pos))); k++ {
+	for _, b := range is.slideBodies(nav, pos) {
+		is.addZones = zones && b.k == at
+		is.drawBody(c, nav[b.k], b.off, px, py)
+	}
+	is.addZones = zones
+}
+
+type slideBody struct {
+	k   int     // numer strony w kolejności ikon
+	off float32 // przesunięcie środka strony w bok
+}
+
+// slideBodies: strony widoczne w położeniu pos (najwyżej dwie sąsiednie) i ich przesunięcia.
+// Odstęp liczony z szerokości obu stron i wyspy, więc szersza strona (np. pogoda) nie nachodzi
+// na węższą (ustawienia) i na końcu przejścia cała znika za krawędzią wyspy.
+func (is *island) slideBodies(nav []int, pos float32) []slideBody {
+	k0 := int(math.Floor(float64(pos)))
+	w := func(k int) float32 {
+		if k < 0 || k >= len(nav) {
+			return 0
+		}
+		return is.pageSpan(nav[k])
+	}
+	a, b, W := w(k0), w(k0+1), is.w.v
+	step := max(a+b, a+W, b+W)/2 + 40
+	var out []slideBody
+	for k := k0; k <= k0+1; k++ {
 		d := float32(k) - pos
 		if k < 0 || k >= len(nav) || abs(d) >= 1 {
 			continue
 		}
-		is.addZones = zones && k == at
-		is.drawBody(c, nav[k], d*step, px, py)
+		out = append(out, slideBody{k, d * step})
 	}
-	is.addZones = zones
+	return out
 }
 
 // drawBody: treść jednej strony przesunięta w bok o off.

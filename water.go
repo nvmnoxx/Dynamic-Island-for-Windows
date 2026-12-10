@@ -160,9 +160,7 @@ func (is *island) pageWater(c *canvas) {
 	tot := w.total()
 	const lw = 280 // lewa kolumna
 	c.icon("drop", 31, 29, 18, blue, 1)
-	c.text(46, 34, tr("Water reminder"), 14, semi, 0, white, 1)
-	is.zone(lw-46, 16, 46, 28, "won", 0)
-	is.toggleAt(c, lw-22, 30, w.On)
+	c.text(46, 34, ellipsis(tr("Water reminder"), 14, semi, lw-46), 14, semi, 0, white, 1)
 	x := 22 + c.text(22, 94, fmtLiters(tot), 44, semi, 0, white, 1)
 	c.text(x+6, 94, "/ "+fmtLiters(w.Goal)+" L", 14, reg, 0, gray, 1)
 	pc := float32(tot) / float32(w.Goal)
@@ -244,26 +242,34 @@ func (is *island) waterChart(c *canvas, x0, x1 float32) {
 	}
 }
 
-// waterSettings: cel dzienny, szklanka, co ile przypominać i cofnięcie ostatniej szklanki.
+// waterSettings: przypomnienia (włącz/wyłącz), cel dzienny, szklanka, co ile przypominać
+// i cofnięcie ostatniej szklanki.
 func (is *island) waterSettings(c *canvas, x0 float32) {
 	w := is.waterToday()
 	x1 := float32(waterW - 18)
+	y := float32(16)
+	if is.zone(x0-8, y, x1-x0+16, 30, "won", 0) {
+		c.rect(x0-8, y, x1-x0+16, 30, 12, white, .06)
+	}
+	c.text(x0, y+19.6, tr("Reminders"), 13, reg, 0, white, 1)
+	is.toggleAt(c, x1-18, y+15, w.On)
+	y += 32
 	rows := []struct {
 		t, v, id string
+		al       float32
 	}{
-		{tr("Daily goal"), fmtLiters(w.Goal) + " L", "wgoal"},
-		{tr("Glass"), fmt.Sprintf("%d ml", w.Glass), "wglass"},
-		{tr("Remind every"), fmt.Sprintf(tr("%d min"), w.Every), "wevery"},
+		{tr("Daily goal"), fmtLiters(w.Goal) + " L", "wgoal", 1},
+		{tr("Glass"), fmt.Sprintf("%d ml", w.Glass), "wglass", 1},
+		{tr("Remind every"), fmt.Sprintf(tr("%d min"), w.Every), "wevery", map[bool]float32{true: 1, false: .45}[w.On]},
 	}
-	y := float32(22)
 	for _, r := range rows {
-		c.text(x0, y+20, r.t, 13, reg, 0, white, 1)
+		c.text(x0, y+19.6, r.t, 13, reg, 0, white, r.al)
 		is.round(c, x1-96, y+15, 13, "minus", 14, white, white, .1, r.id, -1)
-		c.text(x1-53, y+20, r.v, 13, semi, .5, white, 1)
+		c.text(x1-53, y+19.6, r.v, 13, semi, .5, white, r.al)
 		is.round(c, x1-12, y+15, 13, "plus", 14, white, white, .1, r.id, 1)
-		y += 36
+		y += 32
 	}
 	if len(w.Drinks) > 0 {
-		is.pill(c, x0, y+6, x1-x0, 30, tr("Remove last glass"), white, white, .08, "wundo", 0)
+		is.pill(c, x0, y+4, x1-x0, 30, tr("Remove last glass"), white, white, .08, "wundo", 0)
 	}
 }
