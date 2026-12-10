@@ -21,6 +21,7 @@ type look struct {
 	BlurOn  bool    `json:"rozmyj_tlo"`
 	Blur    float32 `json:"rozmycie"`
 	Notch   bool    `json:"wciecie"` // wycięcie przyklejone do górnej krawędzi zamiast pływającej wyspy
+	Dots    bool    `json:"kropki"`  // na dole kropki stron (wysuwane po najechaniu) zamiast ikon
 }
 
 func defaultLook() look {
@@ -211,12 +212,16 @@ func (is *island) shift(W float32) float32 {
 	return c - W/2
 }
 
-// maxPageH: najwyższa strona; wyspa nigdy nie rośnie tak, żeby ustawienia wyszły poza ekran.
-const maxPageH = 484
+// maxPageH: najwyższa treść strony (pageH zakładki Wygląd w ustawieniach); razem z paskami to maxFullH.
+// Wyspa nigdy nie rośnie tak, żeby ustawienia wyszły poza ekran.
+const maxPageH = 522
+
+// sizeBoost: „100%” wielkości w ustawieniach to naprawdę 105%; suwak dalej pokazuje 100%.
+const sizeBoost = 1.05
 
 func (is *island) zoomFor(screenH float32) float32 {
-	z := is.zoom.v / 100
-	return max(min(z, screenH/(maxPageH+is.top()+12)), .5)
+	z := is.zoom.v / 100 * sizeBoost
+	return max(min(z, screenH/(maxFullH+is.top()+12)), .5)
 }
 
 // --- wpisywanie koloru ---
@@ -391,6 +396,8 @@ func (is *island) pageLook(c *canvas) {
 	}
 	y += 4
 	is.choice(c, y, tr("Cover art"), "cover", []string{tr("Square"), tr("Round")}, []string{"square", "round"}, map[bool]int{false: 0, true: 1}[l.Round])
+	y += 38
+	is.choice(c, y, tr("Navigation"), "navstyle", []string{tr("Icons"), tr("Dots")}, []string{"navi", "navd"}, map[bool]int{false: 0, true: 1}[l.Dots])
 	y += 38
 	is.pill(c, 18, y, pageW-36, 30, tr("Reset to default"), white, white, .09, "lookreset", 0)
 	if is.now < is.blurNote && is.blurOn() {

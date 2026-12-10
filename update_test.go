@@ -5,6 +5,7 @@ package main
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"math/rand"
 	"net/http"
@@ -114,9 +115,20 @@ func (g *fakeGitHub) setExe(b []byte) {
 	g.sum = hex.EncodeToString(h[:])
 }
 
+// leftovers: pliki tymczasowe aktualizacji, które zostały w folderach.
+func leftovers(dirs ...string) []string {
+	var out []string
+	for _, d := range dirs {
+		m, _ := filepath.Glob(filepath.Join(d, "*.tmp"))
+		out = append(out, m...)
+	}
+	return out
+}
+
 func TestUpdaterInstall(t *testing.T) {
 	g, u := newFakeGitHub(t)
-	dir := t.TempDir()
+	dir, tmp := t.TempDir(), t.TempDir()
+	t.Setenv("TMPDIR", tmp) // os.TempDir()
 	exe := filepath.Join(dir, "Dynamic Island.exe")
 	old := []byte("MZ stara wersja")
 	os.WriteFile(exe, old, 0o755)
@@ -125,8 +137,8 @@ func TestUpdaterInstall(t *testing.T) {
 		if b, _ := os.ReadFile(exe); string(b) != string(old) {
 			t.Fatal(why, ": program podmieniony")
 		}
-		if _, err := os.Stat(exe + ".new"); err == nil {
-			t.Fatal(why, ": został plik .new")
+		if l := leftovers(dir, tmp); len(l) > 0 {
+			t.Fatal(why, ": zostały pliki tymczasowe", l)
 		}
 	}
 
@@ -168,6 +180,9 @@ func TestUpdaterInstall(t *testing.T) {
 	if len(ps) < 3 || ps[len(ps)-1] != 1 {
 		t.Fatal("postęp", ps)
 	}
+	if l := leftovers(dir, tmp); len(l) > 0 {
+		t.Fatal("zostały pliki tymczasowe", l)
+	}
 	// kolejna aktualizacja zastępuje stary plik .old
 	if err := u.install(r, exe, nil); err != nil {
 		t.Fatal(err)
@@ -200,15 +215,104 @@ func TestUpdaterInstall(t *testing.T) {
 	}
 }
 
-func TestReplaceRestores(t *testing.T) {
+// Podmiana pliku: sprawdza pobrany plik, a gdy zapis się nie uda, przywraca poprzednią wersję.
+func TestSwapExe(t *testing.T) {
+	waits := updWaits
+	updWaits = []time.Duration{1, 1}
+	t.Cleanup(func() { updWaits, writeExe = waits, writeFile })
 	dir := t.TempDir()
-	exe := filepath.Join(dir, "a.exe")
-	os.WriteFile(exe, []byte("stary"), 0o755)
-	if err := replaceExe(exe, filepath.Join(dir, "brak.new")); err == nil {
-		t.Fatal("brak nowego pliku")
+	exe, staged := filepath.Join(dir, "a.exe"), filepath.Join(dir, "x.tmp")
+	fresh := []byte("MZ nowa wersja")
+	h := sha256.Sum256(fresh)
+	sum := hex.EncodeToString(h[:])
+	reset := func() {
+		os.WriteFile(exe, []byte("stary"), 0o755)
+		os.WriteFile(staged, fresh, 0o644)
+		os.Remove(exe + ".old")
 	}
-	if b, _ := os.ReadFile(exe); string(b) != "stary" {
-		t.Fatal("program nie wrócił na miejsce")
+	same := func(why string) {
+		t.Helper()
+		if b, _ := os.ReadFile(exe); string(b) != "stary" {
+			t.Fatal(why, ": program nie wrócił na miejsce")
+		}
+		if _, err := os.Stat(exe + ".old"); err == nil {
+			t.Fatal(why, ": został plik .old")
+		}
+	}
+
+	reset()
+	os.Remove(staged) // antywirus usunął pobrany plik
+	if err := swapExe(exe, staged, sum); updMsg(err) != msgBlock {
+		t.Fatal("brak pliku", err)
+	}
+	same("brak pliku")
+	reset()
+	os.WriteFile(staged, []byte("MZ podmieniony"), 0o644)
+	if err := swapExe(exe, staged, sum); updMsg(err) != msgBad {
+		t.Fatal("zmieniony plik", err)
+	}
+	same("zmieniony plik")
+	reset()
+	if err := swapExe(exe, staged, ""); updMsg(err) != msgBad {
+		t.Fatal("bez skrótu", err)
+	}
+	same("bez skrótu")
+
+	for why, e := range map[string]error{msgWrite: errors.New("zajęty"), msgBlock: &os.PathError{Op: "write", Err: errVirus}} {
+		reset()
+		tries := 0
+		writeExe = func(name string, b []byte) error {
+			tries++
+			os.WriteFile(name, b[:3], 0o755) // przerwany zapis
+			return e
+		}
+		if err := swapExe(exe, staged, sum); updMsg(err) != why {
+			t.Fatal(why, err)
+		}
+		if want := map[bool]int{true: 3, false: 1}[why == msgWrite]; tries != want {
+			t.Fatal("próby", why, tries)
+		}
+		same(why)
+	}
+
+	// zablokowany na chwilę plik: kolejna próba się udaje
+	reset()
+	tries := 0
+	writeExe = func(name string, b []byte) error {
+		if tries++; tries < 3 {
+			return errors.New("zajęty")
+		}
+		return writeFile(name, b)
+	}
+	if err := swapExe(exe, staged, strings.ToUpper(sum)); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(exe); string(b) != string(fresh) {
+		t.Fatal("nowa wersja nie na miejscu")
+	}
+	if b, _ := os.ReadFile(exe + ".old"); string(b) != "stary" {
+		t.Fatal("poprzednia wersja powinna zostać jako .old")
+	}
+	if err := canWrite(dir); err != nil || len(leftovers(dir)) != 1 { // został tylko x.tmp
+		t.Fatal("folder z prawem zapisu", err, leftovers(dir))
+	}
+	if canWrite(filepath.Join(dir, "brak")) == nil {
+		t.Fatal("brak folderu")
+	}
+}
+
+// Program uruchomiony jako administrator zwraca kod, z którego wyspa odczyta właściwy tekst.
+func TestUpdExit(t *testing.T) {
+	if updExit(nil) != 0 || updExitErr(0) != nil {
+		t.Fatal("sukces")
+	}
+	for _, m := range []string{msgWrite, msgBad, msgBlock} {
+		if c := updExit(updFail(m, nil)); c == 0 || updMsg(updExitErr(uint32(c))) != m {
+			t.Error(m, c)
+		}
+	}
+	if updExit(updFail(msgNet, nil)) != 1 || updMsg(updExitErr(99)) != msgWrite {
+		t.Fatal("nieznany błąd")
 	}
 }
 
@@ -448,6 +552,30 @@ func TestAutoUpdate(t *testing.T) {
 		t.Fatal("baner zablokował restart", p.log)
 	}
 
+	// folder programu wymaga administratora: instalacja w tle nie prosi o zgodę, tylko pokazuje baner
+	is, p = mk()
+	is.cfg.AutoUpdate = true
+	at = run(is, base, 1)
+	is.checkUpdate(false)
+	is.updateResult(newRel("9.9"), nil)
+	is.updateFailed(updFail(msgAdmin, nil))
+	at = run(is, at, 1)
+	if is.upd.state != "new" || is.banner == nil || is.banner.Update != "9.9" {
+		t.Fatal("baner zamiast pytania o zgodę", is.upd.state, is.banner)
+	}
+	at = hit(t, is, at, "bupdate", 0)
+	if logCount(p, "upd:get:9.9") != 2 || is.upd.state != "get" || !is.upd.user {
+		t.Fatal("kliknięcie instaluje jako użytkownik", p.log, is.upd)
+	}
+	is.updateFailed(updFail(msgAdmin, nil)) // użytkownik nie zgodził się
+	if is.upd.state != "error" || is.upd.err != msgAdmin || is.upd.failed != "get" {
+		t.Fatal("odmowa zgody", is.upd)
+	}
+	run(is, at, 1)
+	if is.banner == nil || !strings.Contains(strings.Join(is.updBannerBody(is.banner), " "), "administrator") {
+		t.Fatal("tekst odmowy na banerze", is.banner)
+	}
+
 	// zainstalowana wersja dalej zgłasza się jako nowa (zły numer w programie): pytamy zamiast instalować w kółko
 	cfg := defaultConfig()
 	cfg.AutoUpdate, cfg.UpdDone = true, "v9.9"
@@ -488,23 +616,24 @@ func TestUpdateViews(t *testing.T) {
 	for _, pol := range []bool{false, true} {
 		polish.Store(pol)
 		for _, st := range []string{"", "check", "none", "new", "get", "restart", "bye", "error"} {
-			for _, failed := range []string{"check", "get", "restart"} {
+			for i, failed := range []string{"check", "get", "restart"} {
+				pct := []float32{.3, 1, .6}[i]
 				is, _ := mk()
 				at := run(is, base, .5)
 				is.mouse(0, 20)
 				is.setTab = tabUpdates
 				is.openPage(pgSettings)
-				is.upd = updState{state: st, rel: long, err: msgWrite, failed: failed, at: is.now, pct: .3, next: is.now + updEvery, restartAt: is.now + 1e9}
+				is.upd = updState{state: st, rel: long, err: msgAdmin, failed: failed, at: is.now, pct: pct, next: is.now + updEvery, restartAt: is.now + 1e9}
 				run(is, at, .8)
 				if is.key != (viewKey{vPage, pgSettings}) {
 					t.Fatal("ustawienia zamknięte", is.key)
 				}
-				if h := is.pageH(pgSettings); h > maxPageH {
+				if h := is.fullH(pgSettings); h > maxFullH {
 					t.Errorf("%s: wysokość %v", st, h)
 				}
 				frame(is, 1.5)
 				for _, z := range is.zones {
-					if z.x < -pageW/2 || z.x+z.w > pageW/2 || z.y+z.h > is.y.v+is.pageH(pgSettings) {
+					if z.x < -pageW/2 || z.x+z.w > pageW/2 || z.y+z.h > is.y.v+is.fullH(pgSettings) {
 						t.Errorf("%s/%s: strefa %s poza wyspą", st, failed, z.id)
 					}
 				}

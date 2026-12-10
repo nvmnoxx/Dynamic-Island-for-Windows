@@ -5,7 +5,7 @@ L=[("Media/Control/mod.rs","IGlobalSystemMediaTransportControlsSessionManagerSta
 ("UI/Notifications/mod.rs","IUserNotification INotification INotificationVisual INotificationBinding IAdaptiveNotificationText"),
 ("ApplicationModel/mod.rs","IAppInfo IAppDisplayInfo"),
 ("Storage/Streams/mod.rs","IRandomAccessStreamReference"),
-("Win32/Media/Audio/mod.rs","IMMDeviceEnumerator IMMDevice IAudioSessionManager2 IAudioSessionEnumerator IAudioSessionControl2 ISimpleAudioVolume"),
+("Win32/Media/Audio/mod.rs","IMMDeviceEnumerator IMMDevice IAudioSessionManager2 IAudioSessionEnumerator IAudioSessionControl2 ISimpleAudioVolume IAudioClient IAudioCaptureClient"),
 ("Win32/Media/Audio/Endpoints/mod.rs","IAudioMeterInformation IAudioEndpointVolume"),
 ("Win32/UI/Accessibility/mod.rs","IUIAutomation IUIAutomationElement IUIAutomationElementArray IUIAutomationInvokePattern IUIAutomationTreeWalker IUIAutomationRangeValuePattern IUIAutomationValuePattern")]
 out=["// Code generated from microsoft/windows-rs metadata. DO NOT EDIT.","package main","const ("]

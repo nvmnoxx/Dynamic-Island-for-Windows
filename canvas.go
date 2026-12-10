@@ -10,15 +10,16 @@ import (
 type rgb struct{ r, g, b uint8 }
 
 type canvas struct {
-	w, h   int
-	pix    []byte  // BGRA premultiplied
-	mask   []uint8 // przycięcie do kształtu wyspy
-	s      float32 // skala DPI
-	ox     float32 // przesunięcie układu (px)
-	oy     float32
-	alpha  float32   // krycie całej warstwy treści
-	back   *backdrop // rozmyte tło pod wyspą
-	sx, sy int       // pozycja obrazu na ekranie
+	w, h    int
+	pix     []byte  // BGRA premultiplied
+	mask    []uint8 // przycięcie do kształtu wyspy
+	s       float32 // skala DPI
+	ox      float32 // przesunięcie układu (px)
+	oy      float32
+	alpha   float32   // krycie całej warstwy treści
+	back    *backdrop // rozmyte tło pod wyspą
+	sx, sy  int       // pozycja obrazu na ekranie
+	clipEnd int       // >0: nic nie rysuj od tego indeksu piksela w dół (treść strony nad paskiem stron)
 }
 
 // --- wypełnianie wielokątów z dokładnym pokryciem pikseli ---
@@ -154,6 +155,9 @@ func fillPolys(polys [][]pt) *sprite {
 // --- mieszanie ---
 
 func (c *canvas) put(i int, col rgb, a uint32) {
+	if c.clipEnd > 0 && i >= c.clipEnd {
+		return
+	}
 	a = a * uint32(c.mask[i]) / 255
 	if a == 0 {
 		return
@@ -261,6 +265,24 @@ func (c *canvas) ring(cx, cy, r, th, frac float32, col rgb, alpha float32) {
 			if v := clamp01(th - d + .5); v > 0 {
 				c.put(Y*c.w+X, col, uint32(al*v))
 			}
+		}
+	}
+}
+
+// vgrad rysuje pionowy gradient koloru: od krycia a0 u góry do a1 u dołu (łagodnie, z kwadratem).
+func (c *canvas) vgrad(x, y, w, h float32, col rgb, a0, a1 float32) {
+	x, y, w, h = x*c.s+c.ox, y*c.s+c.oy, w*c.s, h*c.s
+	if w <= 0 || h <= 0 {
+		return
+	}
+	for Y := max(0, int(y)); Y < min(c.h, int(y+h)); Y++ {
+		t := clamp01((float32(Y) + .5 - y) / h)
+		al := uint32((a0 + (a1-a0)*t*t) * c.alpha * 255)
+		if al == 0 {
+			continue
+		}
+		for X := max(0, int(x)); X < min(c.w, int(x+w)); X++ {
+			c.put(Y*c.w+X, col, al)
 		}
 	}
 }
@@ -438,10 +460,11 @@ const (
 	reg = iota
 	semi
 	bold
+	heavy // najgrubsza: tekst piosenki
 )
 
 type fontSet struct {
-	main     [3]*ttf
+	main     [4]*ttf
 	fbPaths  []string
 	fb       []*ttf
 	fbLoaded int

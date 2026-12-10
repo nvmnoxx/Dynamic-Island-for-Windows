@@ -506,7 +506,11 @@ func (a *app) wndProc(h, msg, wp, lp uintptr) uintptr {
 		if d := a.wheelAcc / 120; d != 0 {
 			a.wheelAcc -= d * 120
 			a.is.mouse(a.cursor())
-			a.is.wheel(d)
+			if wp&8 != 0 { // MK_CONTROL: Ctrl + kółko zmienia strony
+				a.is.wheelCtrl(d)
+			} else {
+				a.is.wheel(d)
+			}
 		}
 		return 0
 	case 0x7E, 0x2E0, 0x1A:
@@ -585,7 +589,15 @@ func loadFonts() {
 		logf("system fonts missing")
 		os.Exit(1)
 	}
-	fonts.main[bold] = fonts.main[semi]
+	// prawdziwe pogrubienie (wcześniej „bold” był tym samym plikiem co półgruby) i najgrubsze Segoe UI Black
+	fonts.main[bold] = first("segoeuib.ttf", "seguisb.ttf", "tahomabd.ttf", "arialbd.ttf")
+	if fonts.main[bold] == nil {
+		fonts.main[bold] = fonts.main[semi]
+	}
+	fonts.main[heavy] = first("seguibl.ttf", "segoeuib.ttf", "ariblk.ttf", "arialbd.ttf")
+	if fonts.main[heavy] == nil {
+		fonts.main[heavy] = fonts.main[bold]
+	}
 	for _, n := range []string{"seguiemj.ttf", "seguisym.ttf", "msyh.ttc", "YuGothR.ttc", "malgun.ttf", "Nirmala.ttc", "Nirmala.ttf", "LeelawUI.ttf", "arial.ttf"} {
 		fonts.fbPaths = append(fonts.fbPaths, dir+n)
 	}
@@ -615,6 +627,21 @@ func replaceOld() {
 	}
 }
 
+// readBattery: stan baterii z Windows; komputer stacjonarny (bez baterii) daje ok = false.
+func readBattery() battery {
+	var s struct { // SYSTEM_POWER_STATUS
+		ac, flag, pct, saver byte
+		life, full           uint32
+	}
+	if r, _, _ := pGetPowerStatus.Call(uintptr(unsafe.Pointer(&s))); r == 0 {
+		return battery{}
+	}
+	if s.flag == 128 || s.flag == 255 || s.pct > 100 { // 128: brak baterii, 255: nieznany stan
+		return battery{}
+	}
+	return battery{ok: true, pct: float32(s.pct) / 100, charging: s.flag&8 != 0 || s.ac == 1}
+}
+
 // kontrola rozmiaru struktury wymaganego przez Windows x64
 var _ [976]byte = [unsafe.Sizeof(notifyIcon{})]byte{}
 
@@ -622,6 +649,10 @@ func main() {
 	runtime.LockOSThread()
 	debug.SetGCPercent(60)
 	a := &A
+	// pobraną wersję podmienia ten sam program uruchomiony jako administrator, gdy folder tego wymaga
+	if len(os.Args) == 4 && os.Args[1] == "/install" {
+		os.Exit(installAsAdmin(os.Args[2], os.Args[3]))
+	}
 	exePath, _ = os.Executable()
 	// po aktualizacji poprzednia wersja jeszcze się zamyka: chwilę na nią czekamy
 	updated := len(os.Args) > 1 && os.Args[1] == "/updated"
@@ -711,6 +742,7 @@ func main() {
 
 	worker("music", func() { mediaWorker(a.post) })
 	worker("audio", meterWorker)
+	worker("bass", bassWorker)
 	worker("blur", blurWorker)
 	worker("volume", func() { volWorker(a.post) })
 	worker("slider", sliderWorker)
@@ -736,7 +768,7 @@ func (a *app) loop() {
 		priv   uint32
 	}
 	last := time.Now()
-	var fgAt, topAt time.Time
+	var fgAt, topAt, battAt time.Time
 	for {
 		for {
 			r, _, _ := pPeekMessage.Call(uintptr(unsafe.Pointer(&msg)), 0, 0, 0, 1)
@@ -768,11 +800,17 @@ func (a *app) loop() {
 			fgAt = now
 			a.watchForeground()
 		}
+		if now.Sub(battAt) > 30*time.Second {
+			battAt = now
+			a.is.setBattery(readBattery())
+		}
 		if a.visible && now.Sub(topAt) > 1500*time.Millisecond {
 			topAt = now
 			pSetWindowPos.Call(a.hwnd, ^uintptr(0), 0, 0, 0, 0, 1|2|0x10|0x200)
 		}
 		a.is.peak = math.Float32frombits(peakBits.Load())
+		a.is.bass = math.Float32frombits(bassBits.Load())
+		bassWant.Store(a.is.artA.to > 0) // tło w kolorze okładki: strona muzyki albo mała wyspa z napisami
 		a.is.mouse(a.cursor())
 		a.is.tick(now, dt)
 		if on := (a.is.key == viewKey{vPage, pgMedia}); on != mediaPage.Load() {

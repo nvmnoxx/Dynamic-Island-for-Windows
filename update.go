@@ -11,10 +11,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -37,9 +40,11 @@ const (
 	msgBad   = "The download was damaged. Try again."
 	msgWrite = "Couldn't replace the program file. Download the new version from GitHub."
 	msgStart = "The update is installed and starts the next time you open the program."
+	msgAdmin = "The program folder needs administrator permission. Click Try again and allow it."
+	msgBlock = "Your antivirus blocked the new version. Download it from GitHub."
 )
 
-var updMsgs = []string{msgNet, msgBusy, msgNoExe, msgBad, msgWrite, msgStart}
+var updMsgs = []string{msgNet, msgBusy, msgNoExe, msgBad, msgWrite, msgStart, msgAdmin, msgBlock}
 
 // updError niesie tekst dla użytkownika i szczegóły do dziennika.
 type updError struct {
@@ -271,27 +276,23 @@ func (u *updater) latest() (*ghRelease, error) {
 	return parseRelease(b, u.files)
 }
 
-// fetch pobiera plik wydania do dst i sprawdza jego rozmiar, skrót i nagłówek programu.
-func (u *updater) fetch(rel *ghRelease, dst string, progress func(float32)) error {
+// fetch pobiera plik wydania do w i sprawdza jego rozmiar, skrót i nagłówek programu; zwraca skrót SHA-256.
+func (u *updater) fetch(rel *ghRelease, w io.Writer, progress func(float32)) (string, error) {
 	if rel.URL == "" || !strings.HasPrefix(rel.URL, u.files) {
-		return updFail(msgNoExe, nil)
+		return "", updFail(msgNoExe, nil)
 	}
 	if rel.Size <= 0 || rel.Size > updMaxSize {
-		return updFail(msgBad, fmt.Errorf("size %d", rel.Size))
+		return "", updFail(msgBad, fmt.Errorf("size %d", rel.Size))
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
 	defer cancel()
 	r, err := u.get(ctx, rel.URL, "application/octet-stream")
 	if err != nil {
-		return updFail(msgNet, err)
+		return "", updFail(msgNet, err)
 	}
 	defer r.Body.Close()
 	if r.StatusCode != 200 {
-		return updFail(msgNet, errors.New(r.Status))
-	}
-	f, err := os.Create(dst)
-	if err != nil {
-		return updFail(msgWrite, err)
+		return "", updFail(msgNet, errors.New(r.Status))
 	}
 	h := sha256.New()
 	var n int64
@@ -302,16 +303,14 @@ func (u *updater) fetch(rel *ghRelease, dst string, progress func(float32)) erro
 		k, rerr := r.Body.Read(buf)
 		if k > 0 {
 			if n+int64(k) > rel.Size {
-				f.Close()
-				return updFail(msgBad, errors.New("too long"))
+				return "", updFail(msgBad, errors.New("too long"))
 			}
 			if len(head) < 2 {
 				head = append(head, buf[:min(k, 2-len(head))]...)
 			}
 			h.Write(buf[:k])
-			if _, err := f.Write(buf[:k]); err != nil {
-				f.Close()
-				return updFail(msgWrite, err)
+			if _, err := w.Write(buf[:k]); err != nil {
+				return "", fileFail(err)
 			}
 			n += int64(k)
 			if p := float32(n) / float32(rel.Size); progress != nil && (p-last >= .01 || n == rel.Size) {
@@ -323,64 +322,200 @@ func (u *updater) fetch(rel *ghRelease, dst string, progress func(float32)) erro
 			break
 		}
 		if rerr != nil {
-			f.Close()
-			return updFail(msgNet, rerr)
+			return "", updFail(msgNet, rerr)
 		}
-	}
-	if err := f.Sync(); err != nil {
-		f.Close()
-		return updFail(msgWrite, err)
-	}
-	if err := f.Close(); err != nil {
-		return updFail(msgWrite, err)
 	}
 	if n != rel.Size {
-		return updFail(msgBad, fmt.Errorf("got %d of %d bytes", n, rel.Size))
+		return "", updFail(msgBad, fmt.Errorf("got %d of %d bytes", n, rel.Size))
 	}
 	if string(head) != "MZ" {
-		return updFail(msgBad, errors.New("not a program"))
+		return "", updFail(msgBad, errors.New("not a program"))
 	}
-	if sum := hex.EncodeToString(h.Sum(nil)); rel.Sum != "" && sum != rel.Sum {
-		return updFail(msgBad, errors.New("sha256 "+sum))
+	sum := hex.EncodeToString(h.Sum(nil))
+	if rel.Sum != "" && sum != rel.Sum {
+		return "", updFail(msgBad, errors.New("sha256 "+sum))
 	}
-	return nil
+	return sum, nil
 }
 
-// install pobiera nową wersję obok programu i podmienia jego plik.
-// Działający program w Windows można przemianować, ale nie nadpisać: stary plik zostaje jako .old.
+// updTemp: nazwa pliku tymczasowego z pobraną wersją (wzorzec dla os.CreateTemp i filepath.Glob).
+const updTemp = "dynamic-island-update-*.tmp"
+
+// download pobiera nową wersję do pliku tymczasowego w pierwszym folderze z dirs, w którym da się go utworzyć.
+// Zwraca ścieżkę pliku i jego skrót SHA-256. Folder tymczasowy Windows jest lepszy od folderu programu:
+// OneDrive nie zaczyna wysyłać tam świeżego pliku i nie trzyma go otwartego.
+func (u *updater) download(rel *ghRelease, dirs []string, progress func(float32)) (string, string, error) {
+	var f *os.File
+	err := errors.New("no folder")
+	for _, d := range dirs {
+		if f, err = os.CreateTemp(d, updTemp); err == nil {
+			break
+		}
+	}
+	if err != nil {
+		return "", "", fileFail(err)
+	}
+	sum, err := u.fetch(rel, f, progress)
+	if e := f.Close(); err == nil && e != nil {
+		err = fileFail(e)
+	}
+	if err != nil {
+		os.Remove(f.Name())
+		return "", "", err
+	}
+	return f.Name(), sum, nil
+}
+
+// install pobiera nową wersję i podmienia nią plik programu exe.
 func (u *updater) install(rel *ghRelease, exe string, progress func(float32)) error {
-	fresh := exe + ".new"
-	os.Remove(fresh)
-	if err := u.fetch(rel, fresh, progress); err != nil {
-		os.Remove(fresh)
+	staged, sum, err := u.download(rel, []string{os.TempDir(), filepath.Dir(exe)}, progress)
+	if err != nil {
 		return err
 	}
-	if err := replaceExe(exe, fresh); err != nil {
-		os.Remove(fresh)
-		return updFail(msgWrite, err)
+	defer os.Remove(staged)
+	return swapExe(exe, staged, sum)
+}
+
+// Błędy Windows, gdy antywirus zablokował albo usunął plik.
+const (
+	errVirus    = syscall.Errno(225) // ERROR_VIRUS_INFECTED
+	errVirusDel = syscall.Errno(226) // ERROR_VIRUS_DELETED
+)
+
+func isVirus(err error) bool { return errors.Is(err, errVirus) || errors.Is(err, errVirusDel) }
+
+// fileFail: błąd operacji na pliku jako tekst dla użytkownika.
+func fileFail(err error) error {
+	if isVirus(err) {
+		return updFail(msgBlock, err)
+	}
+	return updFail(msgWrite, err)
+}
+
+// updWaits: przerwy między kolejnymi próbami operacji na pliku (razem kilkanaście sekund).
+var updWaits = []time.Duration{100, 250, 500, 1000, 1500, 2000, 3000, 4000}
+
+// retry powtarza operację na pliku, który ktoś na chwilę zablokował: antywirus sprawdza świeży program,
+// OneDrive go wysyła, indeksowanie go czyta. Brak pliku i blokada antywirusa nie miną same.
+func retry(f func() error) error {
+	err := f()
+	for _, d := range updWaits {
+		if err == nil || errors.Is(err, fs.ErrNotExist) || isVirus(err) {
+			break
+		}
+		time.Sleep(d * time.Millisecond)
+		err = f()
+	}
+	return err
+}
+
+// updProbe: plik próbny, którym canWrite sprawdza prawo zapisu.
+const updProbe = ".dynamic-island-*.tmp"
+
+// canWrite sprawdza, czy w folderze można tworzyć pliki (Program Files wymaga administratora).
+func canWrite(dir string) error {
+	f, err := os.CreateTemp(dir, updProbe)
+	if err != nil {
+		return err
+	}
+	f.Close()
+	os.Remove(f.Name())
+	return nil
+}
+
+// swapExe podmienia plik programu exe na pobraną wersję staged o skrócie sum.
+// Działający program w Windows można przemianować, ale nie nadpisać: stary plik zostaje obok jako .old,
+// a nowy powstaje od zera pod nazwą programu, więc dostaje uprawnienia folderu. Plik tymczasowy jest
+// tylko czytany i sprawdzany: nie przeszkadza, że antywirus albo OneDrive trzyma go jeszcze otwartego.
+func swapExe(exe, staged, sum string) error {
+	b, err := readStaged(staged, sum)
+	if err != nil {
+		return err
+	}
+	old := exe + ".old"
+	if err := retry(func() error { return os.Rename(exe, old) }); err != nil {
+		return fileFail(err)
+	}
+	if err := retry(func() error { return writeExe(exe, b) }); err != nil {
+		os.Remove(exe)
+		if e := retry(func() error { return os.Rename(old, exe) }); e != nil { // przywróć poprzednią wersję
+			return fileFail(errors.Join(err, e))
+		}
+		return fileFail(err)
 	}
 	return nil
 }
 
-func replaceExe(exe, fresh string) error {
-	old := exe + ".old"
-	os.Remove(old)
-	var err error
-	for i := 0; i < 4; i++ { // antywirus potrafi na chwilę zablokować świeży plik
-		if i > 0 {
-			time.Sleep(400 * time.Millisecond)
-		}
-		if err = os.Rename(exe, old); err != nil {
-			continue
-		}
-		if err = os.Rename(fresh, exe); err == nil {
-			return nil
-		}
-		if e := os.Rename(old, exe); e != nil { // przywróć poprzednią wersję
-			return errors.Join(err, e)
-		}
+// readStaged czyta pobrany plik i sprawdza, czy nikt go nie zmienił od pobrania.
+func readStaged(staged, sum string) ([]byte, error) {
+	if len(sum) != 64 {
+		return nil, updFail(msgBad, errors.New("no sha256"))
+	}
+	var b []byte
+	st, err := os.Stat(staged)
+	if err == nil && st.Size() > updMaxSize {
+		return nil, updFail(msgBad, fmt.Errorf("size %d", st.Size()))
+	}
+	if err == nil {
+		err = retry(func() (err error) {
+			b, err = os.ReadFile(staged)
+			return err
+		})
+	}
+	switch {
+	case errors.Is(err, fs.ErrNotExist) || isVirus(err): // pobrany przed chwilą plik zniknął: antywirus
+		return nil, updFail(msgBlock, err)
+	case err != nil:
+		return nil, updFail(msgWrite, err)
+	}
+	if h := sha256.Sum256(b); hex.EncodeToString(h[:]) != strings.ToLower(sum) {
+		return nil, updFail(msgBad, errors.New("staged file changed"))
+	}
+	return b, nil
+}
+
+// writeExe zapisuje nowy program; testy udają przez nią zablokowany plik.
+var writeExe = writeFile
+
+func writeFile(name string, b []byte) error {
+	f, err := os.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o755)
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(b)
+	if err == nil {
+		err = f.Sync()
+	}
+	if e := f.Close(); err == nil {
+		err = e
 	}
 	return err
+}
+
+// Kody wyjścia programu uruchomionego jako administrator (/install): wyspa pokaże po nich właściwy tekst.
+var updCodes = []string{"", msgWrite, msgBad, msgBlock}
+
+func updExit(err error) int {
+	if err == nil {
+		return 0
+	}
+	for i, m := range updCodes {
+		if i > 0 && updMsg(err) == m {
+			return i
+		}
+	}
+	return 1
+}
+
+func updExitErr(code uint32) error {
+	if code == 0 {
+		return nil
+	}
+	m := msgWrite
+	if int(code) < len(updCodes) {
+		m = updCodes[code]
+	}
+	return updFail(m, fmt.Errorf("installer exit code %d", code))
 }
 
 // --- stan na wyspie ---
@@ -478,6 +613,11 @@ func (is *island) updateResult(r *ghRelease, err error) {
 		is.installUpdate(false)
 		return
 	}
+	is.offerUpdate(r)
+}
+
+// offerUpdate pokazuje baner z nową wersją; tę samą wersję po „Nie teraz” dopiero po kilku dniach.
+func (is *island) offerUpdate(r *ghRelease) {
 	if r.Ver != is.cfg.UpdAsked || is.now-is.cfg.UpdAskedAt > updRemind {
 		is.cfg.UpdAsked, is.cfg.UpdAskedAt = r.Ver, is.now
 		is.addNotif(&notif{ID: -5, Own: true, Glyph: "update", AppName: appName, At: is.now, Update: r.Ver,
@@ -493,7 +633,7 @@ func (is *island) installUpdate(user bool) {
 		return
 	}
 	u.state, u.pct, u.err, u.user = "get", 0, "", user
-	is.p.InstallUpdate(u.rel)
+	is.p.InstallUpdate(u.rel, user)
 }
 
 // retryUpdate ponawia to, co się nie udało.
@@ -517,6 +657,12 @@ func (is *island) updateProgress(p float32) {
 
 func (is *island) updateFailed(err error) {
 	u := &is.upd
+	if updMsg(err) == msgAdmin && u.state == "get" && !u.user && u.rel != nil {
+		// instalacja w tle nie prosi o zgodę administratora: zrobi to dopiero kliknięcie „Zaktualizuj”
+		u.state, u.err = "new", ""
+		is.offerUpdate(u.rel)
+		return
+	}
 	failed := "get"
 	if u.state == "bye" { // plik podmieniony, ale nowa wersja nie wystartowała
 		failed = "restart"
@@ -616,6 +762,9 @@ func (is *island) updStatus() ([]string, rgb) {
 		s, col = fmt.Sprintf(tr("Version %s is available"), u.rel.Ver), orange
 	case "get":
 		s = fmt.Sprintf(tr("Downloading version %s…"), u.rel.Ver)
+		if u.pct >= 1 {
+			s = fmt.Sprintf(tr("Installing version %s…"), u.rel.Ver)
+		}
 	case "restart", "bye":
 		s = tr("Restarting…")
 		if u.state == "restart" && !u.user { // instalacja w tle czeka, aż wyspa będzie wolna
@@ -685,6 +834,10 @@ func (is *island) pageUpdates(c *canvas) {
 		is.pill(c, 18, y, w, 32, fmt.Sprintf(tr("Update to %s"), u.rel.Ver), orange, onAcc, .94, "uget", 0)
 		is.pill(c, 18+w+8, y, gw, 32, "GitHub", white, white, .12, "ugit", 0)
 	case "get":
+		if u.pct >= 1 { // pobrane: trwa podmiana pliku (albo Windows pyta o zgodę administratora)
+			c.text(pageW/2, y+20.6, tr("Installing…"), 13, semi, .5, white, .8)
+			break
+		}
 		is.updBar(c, 18, y+12, pageW-36-56)
 		c.text(pageW-18, y+20.6, fmt.Sprintf("%d%%", int(u.pct*100)), 13, semi, 1, white, 1)
 	case "restart", "bye":
@@ -736,6 +889,8 @@ func (is *island) updBannerBody(n *notif) []string {
 	u := &is.upd
 	s := n.Body
 	switch {
+	case u.state == "get" && u.rel != nil && u.pct >= 1:
+		s = fmt.Sprintf(tr("Installing version %s…"), u.rel.Ver)
 	case u.state == "get" && u.rel != nil:
 		s = fmt.Sprintf(tr("Downloading version %s…"), u.rel.Ver)
 	case u.state == "restart" || u.state == "bye":
@@ -751,6 +906,10 @@ func (is *island) updBanner(c *canvas, y float32) {
 	w := float32(pageW-36-8) / 2
 	switch u.state {
 	case "get":
+		if u.pct >= 1 {
+			c.text(pageW/2, y+21.6, tr("Installing…"), 13.5, semi, .5, white, .8)
+			break
+		}
 		is.updBar(c, 18, y+13, pageW-36-56)
 		c.text(pageW-18, y+21.6, fmt.Sprintf("%d%%", int(u.pct*100)), 13, semi, 1, white, 1)
 	case "restart", "bye":

@@ -92,8 +92,12 @@ func TestPlacement(t *testing.T) {
 		}
 	}
 	is.zoom.v = 160
-	if z := is.zoomFor(614); z*(maxPageH+80) > 614 {
+	if z := is.zoomFor(614); z*(maxFullH+80) > 614 {
 		t.Error("za duża na mały ekran", z)
+	}
+	is.zoom.v = 100 // „100%” to naprawdę 105%
+	if z := is.zoomFor(2000); z != sizeBoost || pct(defaultLook().Size) != "100%" {
+		t.Error("domyślna wielkość", z)
 	}
 }
 
@@ -114,7 +118,7 @@ func TestNotch(t *testing.T) {
 	if !is.cfg.Look.Notch || is.key.kind != vPage {
 		t.Fatal("styl", is.cfg.Look.Notch, is.key)
 	}
-	if h := is.pageH(pgSettings); h > maxPageH {
+	if h := is.fullH(pgSettings); h > maxFullH {
 		t.Fatal("wysokość", h)
 	}
 	is.mouse(3000, 900)
@@ -156,7 +160,7 @@ func TestNotch(t *testing.T) {
 			t.Errorf("poz %v: %v..%v", p, l, r)
 		}
 	}
-	if z := is.zoomFor(614); z*(maxPageH+12) > 614.01 {
+	if z := is.zoomFor(614); z*(maxFullH+12) > 614.01 {
 		t.Error("za duże na mały ekran", z)
 	}
 	is.click("lookreset", 0)
@@ -204,11 +208,11 @@ func TestHandCursor(t *testing.T) {
 		t.Fatal("zwinięta wyspa jest klikalna")
 	}
 	is.openPage(pgTimer)
-	run(is, at, 1)
-	frame(is, 1.5)
+	at = run(is, at, 1)
+	openNav(t, is, at) // z kropkami stron
 	n := 0
 	for _, z := range append([]zone(nil), is.zones...) {
-		if z.id == "page" {
+		if passive(z.id) {
 			continue
 		}
 		n++
@@ -216,7 +220,7 @@ func TestHandCursor(t *testing.T) {
 			t.Errorf("brak rączki nad %s", z.id)
 		}
 	}
-	if n < 8 || at0(15, 135) {
+	if n < 8 || at0(15, is.y.v+is.hdr()-3) || at0(-pageW/2+12, is.y.v+is.h.v-navH/2) {
 		t.Fatal("rączka nad pustym tłem", n)
 	}
 }
@@ -241,6 +245,20 @@ func TestAccentEverywhere(t *testing.T) {
 			is.openPage(pgNotif)
 		},
 		"navdot":  func(is *island) { is.openPage(pgTimer); is.addNotif(&notif{ID: 1, AppName: "A", Title: "T"}, false) },
+		"battery": func(is *island) { is.setBattery(battery{ok: true, pct: .5, charging: true}); is.openPage(pgTimer) },
+		"battlow": func(is *island) {
+			is.setBattery(battery{ok: true, pct: .1})
+			is.cfg.Timer.start(is.now)
+			is.openPage(pgStop)
+		},
+		"lyrics": func(is *island) {
+			m := sampleMedia()
+			m.PosAt = is.now
+			is.setMedia(m)
+			is.cfg.Lyrics = true
+			is.lyricsResult(lyricsKey(m), sampleLyrics(), nil)
+			is.openPage(pgMedia)
+		},
 		"general": func(is *island) { is.openPage(pgSettings) },
 		"display": func(is *island) { is.setTab = 0; is.openPage(pgSettings) },
 		"discord": func(is *island) { is.setTab = 2; is.dc.state = "on"; is.openPage(pgSettings) },

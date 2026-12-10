@@ -6,11 +6,13 @@ package main
 
 import (
 	"bytes"
+	"fmt"
 	"image"
 	"image/color"
 	"image/png"
 	"math"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -32,19 +34,20 @@ func (n *nop) Volume(seq int, d, a float32) { n.log = append(n.log, "vol") }
 func (n *nop) Focus(on bool) {
 	n.log = append(n.log, map[bool]string{true: "focus", false: "blur"}[on])
 }
-func (n *nop) Clipboard() string            { return "wklejone\nżółć" }
-func (n *nop) ReplyStart(x *notif)          { n.log = append(n.log, "rstart") }
-func (n *nop) ReplySend(x *notif, t string) { n.log = append(n.log, "rsend:"+t) }
-func (n *nop) ReplyCancel(x *notif)         { n.log = append(n.log, "rcancel") }
-func (n *nop) DiscordConnect(id, s string)  { n.log = append(n.log, "dc:"+id) }
-func (n *nop) Autostart(set, on bool) bool  { return on }
-func (n *nop) CheckUpdate()                 { n.log = append(n.log, "upd:check") }
-func (n *nop) InstallUpdate(r *ghRelease)   { n.log = append(n.log, "upd:get:"+r.Ver) }
-func (n *nop) Restart()                     { n.log = append(n.log, "restart") }
+func (n *nop) Clipboard() string                     { return "wklejone\nżółć" }
+func (n *nop) ReplyStart(x *notif)                   { n.log = append(n.log, "rstart") }
+func (n *nop) ReplySend(x *notif, t string)          { n.log = append(n.log, "rsend:"+t) }
+func (n *nop) ReplyCancel(x *notif)                  { n.log = append(n.log, "rcancel") }
+func (n *nop) DiscordConnect(id, s string)           { n.log = append(n.log, "dc:"+id) }
+func (n *nop) Autostart(set, on bool) bool           { return on }
+func (n *nop) Lyrics(q lyricsQuery)                  { n.log = append(n.log, "lyrics:"+q.Title) }
+func (n *nop) CheckUpdate()                          { n.log = append(n.log, "upd:check") }
+func (n *nop) InstallUpdate(r *ghRelease, user bool) { n.log = append(n.log, "upd:get:"+r.Ver) }
+func (n *nop) Restart()                              { n.log = append(n.log, "restart") }
 
 func previewFonts() {
 	fonts = &fontSet{cache: map[glyphKey]*sprite{}, picked: map[rune]*ttf{}}
-	for i, n := range []string{"regular", "semibold", "bold"} {
+	for i, n := range []string{"regular", "semibold", "bold", "heavy"} {
 		f, err := loadTTF("prevfonts/" + n + ".ttf")
 		if err != nil {
 			panic(err)
@@ -147,6 +150,7 @@ func main() {
 		cfg.Lang, cfg.Seconds = defaultLang, defaultLang != ""
 		is := newIsland(&nop{}, cfg)
 		is.setTab = 0
+		is.setBattery(battery{ok: true, pct: .72}) // podgląd jak na laptopie
 		is.tick(base, 0.001)
 		f(is)
 		run(is, base, 1.5)
@@ -175,8 +179,90 @@ func main() {
 		"08_stop":       func(is *island) { is.cfg.Stop.toggle(is.now - 65000) },
 		"10_pmedia":     func(is *island) { med(is); page(is, pgMedia) },
 		"11_pnomedia":   func(is *island) { page(is, pgMedia) },
-		"12_ptimer":     func(is *island) { page(is, pgTimer) },
-		"13_ptimerrun":  func(is *island) { is.cfg.Timer.start(is.now - 90000); page(is, pgTimer) },
+		"1h_dots":       func(is *island) { is.cfg.Look.Dots = true; med(is); page(is, pgMedia) },
+		"04b_lyrics": func(is *island) {
+			med(is)
+			is.cfg.Lyrics = true
+			is.lyricsResult(lyricsKey(is.media), sampleLyrics(), nil)
+		},
+		"04c_lyrshort": func(is *island) {
+			med(is)
+			is.media.Pos = 92000
+			is.cfg.Lyrics = true
+			is.lyricsResult(lyricsKey(is.media), sampleLyrics(), nil)
+			is.cfg.Timer.start(is.now - 90000)
+		},
+		"04d_lyrnotch": func(is *island) {
+			notch(is)
+			med(is)
+			is.cfg.Lyrics = true
+			is.lyricsResult(lyricsKey(is.media), sampleLyrics(), nil)
+		},
+		"10b_plyrics": func(is *island) {
+			med(is)
+			is.cfg.Lyrics = true
+			is.lyricsResult(lyricsKey(is.media), sampleLyrics(), nil)
+			page(is, pgMedia)
+		},
+		"10i_plyrbass": func(is *island) { // uderzenie basu: gradient jaśniejszy
+			med(is)
+			is.cfg.Lyrics = true
+			is.lyricsResult(lyricsKey(is.media), sampleLyrics(), nil)
+			page(is, pgMedia)
+			is.bass = 1
+		},
+		"10f_plyrlight": func(is *island) {
+			med(is)
+			is.cfg.Look.Bg, is.cfg.Lyrics = "F2F2F7", true
+			is.lyricsResult(lyricsKey(is.media), sampleLyrics(), nil)
+			page(is, pgMedia)
+		},
+		"10g_plyrnotch": func(is *island) {
+			notch(is)
+			med(is)
+			is.cfg.Lyrics = true
+			is.lyricsResult(lyricsKey(is.media), sampleLyrics(), nil)
+			page(is, pgMedia)
+		},
+		"10c_plyrload": func(is *island) { med(is); is.cfg.Lyrics = true; page(is, pgMedia) },
+		"10d_plyrnone": func(is *island) {
+			med(is)
+			is.cfg.Lyrics = true
+			is.lyricsResult(lyricsKey(is.media), nil, nil)
+			page(is, pgMedia)
+		},
+		"10e_plyrplain": func(is *island) {
+			med(is)
+			is.cfg.Lyrics = true
+			r := sampleLyrics()
+			for i := range r.Lines {
+				r.Lines[i].At = 0
+			}
+			r.Synced = false
+			is.lyricsResult(lyricsKey(is.media), r, nil)
+			page(is, pgMedia)
+		},
+		"1a_batt":    func(is *island) { is.setBattery(battery{ok: true, pct: .64}); med(is); page(is, pgMedia) },
+		"1b_battchg": func(is *island) { is.setBattery(battery{ok: true, pct: .3, charging: true}); page(is, pgTimer) },
+		"1d_nav": func(is *island) {
+			is.cfg.Look.Dots = true
+			page(is, pgTimer)
+			run(is, base, .6)
+			frame(is, 1.5)
+			is.mouse(0, is.y.v+is.fullH(pgTimer)-navH/2)
+			frame(is, 1.5)
+		},
+		"1f_noclock":  func(is *island) { is.setBattery(battery{}); is.cfg.NoClock = true; page(is, pgTimer) },
+		"1g_noclockb": func(is *island) { is.cfg.NoClock = true; is.cfg.Timer.start(is.now - 90000); page(is, pgTimer) },
+		"1c_battlow": func(is *island) {
+			is.setBattery(battery{ok: true, pct: .09})
+			is.cfg.Timer.start(is.now - 90000)
+			list(is)
+			is.notifs[0].Seen = false
+			page(is, pgStop)
+		},
+		"12_ptimer":    func(is *island) { page(is, pgTimer) },
+		"13_ptimerrun": func(is *island) { is.cfg.Timer.start(is.now - 90000); page(is, pgTimer) },
 		"94_laps": func(is *island) {
 			sampleLaps(is, 14, 0)
 			page(is, pgStop)
@@ -437,6 +523,28 @@ func main() {
 			is.upd.state, is.upd.rel, is.upd.restartAt = "restart", sampleRelease(), is.now+1e9
 			page(is, pgSettings)
 		},
+		"7d_updinst": func(is *island) {
+			is.setTab = tabUpdates
+			is.upd.state, is.upd.rel, is.upd.pct = "get", sampleRelease(), 1
+			page(is, pgSettings)
+		},
+		"7e_updadmin": func(is *island) {
+			is.setTab = tabUpdates
+			is.upd.state, is.upd.rel, is.upd.err, is.upd.failed = "error", sampleRelease(), msgAdmin, "get"
+			page(is, pgSettings)
+		},
+		"7f_updblock": func(is *island) {
+			is.cfg.NoUpdCheck = true
+			is.updateResult(sampleRelease(), nil)
+			is.click("bupdate", 0)
+			is.updateFailed(updFail(msgBlock, nil))
+		},
+		"7g_updinstbar": func(is *island) {
+			is.cfg.NoUpdCheck = true
+			is.updateResult(sampleRelease(), nil)
+			is.click("bupdate", 0)
+			is.upd.pct = 1
+		},
 		"7b_updchk": func(is *island) {
 			is.setTab = tabUpdates
 			is.cfg.NoUpdCheck, is.cfg.AutoUpdate = false, true
@@ -455,24 +563,47 @@ func main() {
 	for n, f := range set {
 		is := mk(f)
 		c, x, y := frame(is, s)
-		d := desk(int(430*s), int((is.h.v+is.y.v+34)*s))
+		dw := max(430, is.w.v+58) // szeroka strona muzyki z napisami potrzebuje szerszego tła
+		d := desk(int(dw*s), int((is.h.v+is.y.v+34)*s))
+		var fw, fh int // PREVIEW_DESK=540x376: tło o stałym rozmiarze w pikselach, np. „ekran” do zrzutów w docs/
+		if _, err := fmt.Sscanf(os.Getenv("PREVIEW_DESK"), "%dx%d", &fw, &fh); err == nil && fw > 0 && fh > 0 {
+			dw, d = float32(fw)/s, desk(fw, fh)
+		}
+		mid := int(dw / 2 * s)
 		if strings.HasPrefix(n, "99_") {
 			d = busyDesk(d)
 			if is.blurOn() {
 				bx, by, bw, bh := is.blurArea(s)
-				c.back = blurDesk(d, int(215*s)+bx, by, bw, bh, is.blurSigma(s))
-				c.sx, c.sy = int(215*s)+x, y
+				c.back = blurDesk(d, mid+bx, by, bw, bh, is.blurSigma(s))
+				c.sx, c.sy = mid+x, y
 				is.draw(c, x, y)
 			}
 		}
-		compose(d, c, x, y, int(215*s), 0)
+		compose(d, c, x, y, mid, 0)
 		savePNG(dir+"/"+n+".png", d)
 	}
 }
 
+// sampleRelease: wydanie zawsze nowsze od programu, inaczej podgląd nie pokaże banera.
+// sampleLyrics: wymyślony tekst do podglądu napisów (położenie utworu 1:23 wypada na „and count the stars…”).
+func sampleLyrics() *lyricsResult {
+	return &lyricsResult{Synced: true, Lines: parseLRC(`[00:52.10] Morning comes in silver light
+[00:58.40] the city hums a quiet song
+[01:04.90] we walk where all the rivers bend
+[01:11.30] and leave our footprints on the sand
+[01:17.60] we walk until the evening ends
+[01:23.00] and count the stars until the end of the night
+[01:30.20] every road will lead us home
+[01:36.40] even when we feel alone
+[01:42.80]
+[01:49.00] hold the lantern, keep it bright`)}
+}
+
 func sampleRelease() *ghRelease {
-	return &ghRelease{Tag: "v1.2", Ver: "1.2", Page: "https://github.com/" + updRepo + "/releases/tag/v1.2",
-		URL: "https://github.com/" + updRepo + "/releases/download/v1.2/Dynamic.Island.exe", Size: 7000000,
+	n := append(verNum(appVersion), 0)[:2]
+	v := strconv.Itoa(n[0]) + "." + strconv.Itoa(n[1]+1)
+	return &ghRelease{Tag: "v" + v, Ver: v, Page: "https://github.com/" + updRepo + "/releases/tag/v" + v,
+		URL: "https://github.com/" + updRepo + "/releases/download/v" + v + "/Dynamic.Island.exe", Size: 7000000,
 		Notes: "## What's new\r\n\r\n- Automatic updates from GitHub, right from the island\r\n- **Faster** blur on large screens\r\n- Fixed [alarm labels](https://example.com) in Polish\r\n- Smaller download"}
 }
 

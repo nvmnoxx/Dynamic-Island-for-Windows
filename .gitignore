@@ -1,5 +1,6 @@
-# Built program: publish it in GitHub Releases instead of committing it
+# Built program and its ZIP: publish them in GitHub Releases instead of committing them
 *.exe
+*.zip
 
 # Local build and preview folders
 /release-*/

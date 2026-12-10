@@ -205,6 +205,7 @@ func readSession(s uintptr) (*media, uintptr) {
 	m.AppName = friendly(m.App)
 	m.Title = getHS(props, GSMTCSessionMediaProperties_Title)
 	m.Artist = getHS(props, GSMTCSessionMediaProperties_Artist)
+	m.Album = getHS(props, GSMTCSessionMediaProperties_AlbumTitle)
 	if m.Title == "" {
 		m.Title = m.AppName
 	}

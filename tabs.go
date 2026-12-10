@@ -106,12 +106,23 @@ func (is *island) pageGeneral(c *canvas) {
 	is.seg(c, 130, y, 109, 30, "English", is.cfg.Lang != "pl", "lang", 0)
 	is.seg(c, 245, y, 109, 30, "Polski", is.cfg.Lang == "pl", "lang", 1)
 	y += 37
-	if is.zone(14, y, pageW-28, 30, "opt", 5) {
-		c.rect(14, y, pageW-28, 30, 12, white, .06)
+	for _, o := range []struct {
+		arg int
+		t   string
+		on  bool
+		al  float32
+	}{
+		{6, tr("Show the clock"), !is.cfg.NoClock, 1},
+		{5, tr("Show seconds in the clock"), is.cfg.Seconds, map[bool]float32{true: .45, false: 1}[is.cfg.NoClock]},
+	} {
+		if is.zone(14, y, pageW-28, 30, "opt", o.arg) {
+			c.rect(14, y, pageW-28, 30, 12, white, .06)
+		}
+		c.text(22, y+19.6, o.t, 13, reg, 0, white, o.al)
+		is.toggleAt(c, pageW-40, y+15, o.on)
+		y += 33
 	}
-	c.text(22, y+19.6, tr("Show seconds in the clock"), 13, reg, 0, white, 1)
-	is.toggleAt(c, pageW-40, y+15, is.cfg.Seconds)
-	y += 40
+	y += 7
 	c.text(22, y+14, tr("Tabs"), 13, semi, 0, white, 1)
 	y += 22
 	for i, t := range is.cfg.Tabs {

@@ -11,12 +11,13 @@ import (
 
 const (
 	appName    = "Dynamic Island"
-	appVersion = "1.2" // musi się zgadzać z tagiem wydania na GitHubie (v1.2)
+	appVersion = "1.3" // musi się zgadzać z tagiem wydania na GitHubie (v1.3)
 	appAuthor  = "noxxy"
 )
 
 type media struct {
 	App, AppName, Title, Artist string
+	Album                       string
 	Playing                     bool
 	Pos, Dur, PosAt             int64
 	CanSeek, CanNext, CanPrev   bool
@@ -31,6 +32,12 @@ func (m *media) pos(now int64) int64 {
 		p += now - m.PosAt
 	}
 	return min(max(p, 0), m.Dur)
+}
+
+// battery: stan baterii laptopa; ok = false, gdy komputer jej nie ma.
+type battery struct {
+	ok, charging bool
+	pct          float32 // 0..1
 }
 
 type notif struct {
@@ -69,9 +76,10 @@ type platform interface {
 	ReplyCancel(n *notif)
 	DiscordConnect(id, secret string) // puste id = rozłącz
 	Autostart(set, on bool) bool
-	CheckUpdate()               // wynik wraca przez updateResult
-	InstallUpdate(r *ghRelease) // pobiera i podmienia plik programu: updateProgress, updateReady albo updateFailed
-	Restart()                   // uruchamia program od nowa (po aktualizacji)
+	Lyrics(q lyricsQuery)                  // tekst piosenki z LRCLIB; wynik wraca przez lyricsResult
+	CheckUpdate()                          // wynik wraca przez updateResult
+	InstallUpdate(r *ghRelease, user bool) // pobiera i podmienia plik programu: updateProgress, updateReady albo updateFailed; user = kliknięte
+	Restart()                              // uruchamia program od nowa (po aktualizacji)
 }
 
 // reply to trwające odpisywanie na wiadomość.
@@ -115,6 +123,8 @@ type config struct {
 	Seconds   bool       `json:"sekundy"`
 	Lang      string     `json:"jezyk"` // "" angielski, "pl" polski
 	Tabs      []tabItem  `json:"katalogi"`
+	Lyrics    bool       `json:"napisy"`     // napisy do muzyki z LRCLIB
+	NoClock   bool       `json:"bez_zegara"` // data i godzina ukryte
 
 	NoUpdCheck bool   `json:"bez_sprawdzania_aktualizacji"`
 	AutoUpdate bool   `json:"aktualizuj_sam"`
@@ -189,10 +199,13 @@ type island struct {
 	cfg config
 
 	media         *media
+	lyr           lyricsState
+	batt          battery
 	mediaPausedAt int64
 	mediaSeen     bool // coś grało od startu programu
 	peekUntil     int64
 	peak          float32
+	bass          float32 // siła uderzenia basu (125 Hz) 0..1: gradient przy napisach pulsuje w rytm
 	bars          [5]float32
 
 	notifs      []*notif
@@ -255,6 +268,10 @@ type island struct {
 	nt                         spring // przejście z wyspy w wycięcie (x100)
 	focused                    bool
 	autoOn                     bool
+	navA                       spring // widoczność kropek stron (x100)
+	navHot                     bool   // kursor nad paskiem kropek
+	slide                      spring // położenie w kolejności stron (x100), przesuwanie przy zmianie strony
+	artA                       spring // ile koloru okładki w tle (x100): napisy na stronie muzyki i na małej wyspie
 
 	ring      string // "", "timer", "alarm"
 	ringAlarm int
@@ -313,7 +330,13 @@ func newIsland(p platform, cfg config) *island {
 
 func (is *island) mediaActive() bool {
 	m := is.media
-	return m != nil && is.mediaSeen && (m.Playing || is.now-is.mediaPausedAt < 20000)
+	if m == nil {
+		return false
+	}
+	if _, ok := is.lyricNow(); ok { // napisy: mała wyspa z tekstem jest cały czas widoczna
+		return true
+	}
+	return is.mediaSeen && (m.Playing || is.now-is.mediaPausedAt < 20000)
 }
 
 func (is *island) activities() (a, b int) {
@@ -361,7 +384,8 @@ func (is *island) pick() viewKey {
 	}
 	a, _ := is.activities()
 	near := is.hover || (is.leftAt > 0 && is.now-is.leftAt < 350)
-	if a != actNone && (is.cfg.Vis != visHidden || near || is.now < is.volUntil || is.now < is.peekUntil) {
+	_, lyr := is.lyricNow()
+	if a != actNone && (is.cfg.Vis != visHidden || near || is.now < is.volUntil || is.now < is.peekUntil || a == actMedia && lyr) {
 		return viewKey{vCompact, int64(a)}
 	}
 	if near || is.cfg.Vis == visAlways || (is.cfg.Vis == visAuto && !is.maximized && !is.fullscreen) {
@@ -409,6 +433,13 @@ func (is *island) baseSize(k viewKey) (w, h, y, r float32) {
 			if is.now < is.volUntil {
 				return 230, 38, y, 19
 			}
+			if t, ok := is.lyricNow(); ok { // szerokość według bieżącej linijki tekstu
+				w = min(max(measure(t, 13.5, bold)+70, 190), 470)
+				if big {
+					return w, 38, y, 19
+				}
+				return w, 34, y, 17
+			}
 			if big || is.now < is.peekUntil {
 				w = measure(is.mediaLine(), 13, semi) + 96
 				return min(max(w, 220), 360), 38, y, 19
@@ -425,7 +456,7 @@ func (is *island) baseSize(k viewKey) (w, h, y, r float32) {
 		}
 		return w, 34, y, 17
 	case vPage:
-		return pageW, is.pageH(int(k.sub)), y, 34
+		return is.pageWidth(int(k.sub)), is.fullH(int(k.sub)), y, 34
 	case vBanner:
 		return pageW, is.bannerH(is.banner), y, 32
 	case vRing:
@@ -556,6 +587,12 @@ func (is *island) tick(t time.Time, dt float32) {
 	is.peek.step(dt, 300, 34)
 	is.glow.step(dt, 200, 28)
 	is.rollTitle(dt)
+	is.tickNav(dt)
+	is.tickSlide(dt)
+	is.artA.to = is.glowTarget() * 100
+	is.artA.step(dt, 400, 40)
+	is.tickLyrics()
+	is.stepLyrics(dt)
 	is.rul.to = float32(is.cfg.Timer.Set) / 60 * tickGap
 	if is.dragRul && is.rulMoved {
 		is.rul.v, is.rul.vel, is.rul.to = is.rulAt*tickGap, 0, is.rulAt*tickGap
@@ -606,7 +643,7 @@ func (is *island) tick(t time.Time, dt float32) {
 
 // wait zwraca, ile ms można odczekać do następnej klatki (0 = pełna płynność).
 func (is *island) wait() int {
-	for _, s := range []*spring{&is.w, &is.h, &is.y, &is.r, &is.bub, &is.peek, &is.glow, &is.volMix, &is.zoom, &is.pos, &is.nt, &is.rul, &is.laps} {
+	for _, s := range []*spring{&is.w, &is.h, &is.y, &is.r, &is.bub, &is.peek, &is.glow, &is.volMix, &is.zoom, &is.pos, &is.nt, &is.rul, &is.laps, &is.lyr.y, &is.navA, &is.slide, &is.artA} {
 		if !s.still() {
 			return 0
 		}
@@ -649,6 +686,9 @@ func grace(left, now int64) bool { return left > 0 && now-left < 450 }
 func (is *island) setMedia(m *media) {
 	old := is.media
 	is.media = m
+	if k := lyricsKey(m); k != is.lyr.want { // tytuł i wykonawca zmieniają się osobno: liczymy, od kiedy oba stoją
+		is.lyr.want, is.lyr.wantAt = k, is.now
+	}
 	if m == nil {
 		return
 	}
@@ -662,6 +702,9 @@ func (is *island) setMedia(m *media) {
 		is.peekUntil = is.now + 3500
 	}
 }
+
+// setBattery: Windows co jakiś czas podaje stan baterii.
+func (is *island) setBattery(b battery) { is.batt = b }
 
 // addNotif dodaje powiadomienie do listy; pop = wysuń baner.
 func (is *island) addNotif(n *notif, pop bool) {
@@ -1083,7 +1126,7 @@ func (is *island) drag() {
 	if is.dragSl > 0 {
 		s := &sliders[is.dragSl-1]
 		x, w := sliderPos(is.dragSl - 1)
-		is.slVal = s.snap(s.lo + (s.hi-s.lo)*clamp01((is.mx+pageW/2-x)/w))
+		is.slVal = s.snap(s.lo + (s.hi-s.lo)*clamp01((is.mx-is.pageLeft()-x)/w))
 		if !s.late && is.slVal != *s.at(&is.cfg.Look) {
 			*s.at(&is.cfg.Look) = is.slVal
 		}
@@ -1091,13 +1134,13 @@ func (is *island) drag() {
 	}
 	if is.dragVol {
 		is.volUntil = is.now + 1300
-		if v := clamp01((is.mx + pageW/2 - seekX) / seekW); v != is.vol {
+		if v := clamp01((is.mx - is.pageLeft() - seekX) / seekW); v != is.vol {
 			is.volSet = is.now
 			is.sendVol(0, v)
 		}
 		return
 	}
-	is.dragPos = clamp01((is.mx + pageW/2 - seekX) / seekW)
+	is.dragPos = clamp01((is.mx - is.pageLeft() - seekX) / seekW)
 }
 
 func (is *island) zoneAt() *zone {
@@ -1116,7 +1159,7 @@ func (is *island) clickable() bool {
 		return true
 	}
 	z := is.zoneAt()
-	return is.hover && z != nil && z.id != "page"
+	return is.hover && z != nil && !passive(z.id)
 }
 
 func (is *island) press() {
@@ -1232,6 +1275,14 @@ func (is *island) click(id string, arg int) {
 	case "nav":
 		is.openPage(arg)
 		is.p.Save()
+	case "lyrics":
+		is.cfg.Lyrics = !is.cfg.Lyrics
+		is.p.Save()
+	case "lyric": // kliknięta linijka tekstu: przewiń utwór do niej
+		if m, l := is.media, is.lyr.res; m != nil && l != nil && arg >= 0 && arg < len(l.Lines) && m.CanSeek {
+			m.Pos, m.PosAt = min(l.Lines[arg].At, m.Dur), now
+			is.p.Media("seek", m.Pos)
+		}
 	case "menu":
 		is.p.Menu()
 	case "toggle":
@@ -1505,6 +1556,9 @@ func (is *island) click(id string, arg int) {
 		is.p.Save()
 	case "blur":
 		is.setBlur(!is.cfg.Look.BlurOn)
+	case "navstyle": // na dole ikony albo kropki stron
+		is.cfg.Look.Dots = arg == 1
+		is.p.Save()
 	case "lookreset":
 		is.cfg.Look = defaultLook()
 		is.stay = now + 3000
@@ -1523,6 +1577,8 @@ func (is *island) click(id string, arg int) {
 			is.autoOn = is.p.Autostart(true, !is.autoOn)
 		case 5:
 			is.cfg.Seconds = !is.cfg.Seconds
+		case 6:
+			is.cfg.NoClock = !is.cfg.NoClock
 		case 4:
 			if is.cfg.NoSound = !is.cfg.NoSound; !is.cfg.NoSound && is.ring == "" {
 				is.p.Ding() // od razu słychać, jak brzmi
@@ -1799,6 +1855,9 @@ func (is *island) volume(v float32, seq int) {
 func (is *island) say(s string) { is.hint, is.hintTill = s, is.now+3500 }
 
 func (is *island) bumpAlarm(i int, hour bool, d int) {
+	if i < 0 || i >= len(is.cfg.Alarms) { // kliknięcie z poprzedniej klatki, a alarmu już nie ma
+		return
+	}
 	a := &is.cfg.Alarms[i]
 	if hour {
 		a.H = wrapInt(a.H+d, 24)
@@ -1810,49 +1869,87 @@ func (is *island) bumpAlarm(i int, hour bool, d int) {
 }
 
 func (is *island) wheel(d int) {
-	z := is.zoneAt()
 	k := is.key
-	if k.kind == vPage && k.sub == pgNotif {
-		is.scroll = max(0, min(is.scroll-d, len(is.notifs)-3))
+	if k.kind == vPage {
+		is.wheelPage(d) // samo kółko działa tylko na elementach, które go używają; strony zmienia Ctrl + kółko
 		return
 	}
-	if k.kind == vPage && k.sub == pgAlarm && is.aed == 0 {
-		is.ascroll = max(0, min(is.ascroll-d, len(is.cfg.Alarms)-alarmRows))
-		return
-	}
-	if is.media != nil && (k.kind == vCompact && k.sub == actMedia || k.kind == vPage && k.sub == pgMedia) {
+	if is.media != nil && k.kind == vCompact && k.sub == actMedia {
 		is.volSet, is.volUntil = is.now, is.now+1300
 		is.sendVol(float32(d)*.04, -1)
-		return
 	}
-	if k.kind == vPage && k.sub == pgStop { // w dół: starsze flagi
-		is.rollLaps(-d)
-		return
+}
+
+// wheelCtrl: Ctrl + kółko nad rozwiniętą wyspą zmienia stronę, cokolwiek jest pod kursorem
+// (w dół: następna strona). Każde zdarzenie od razu, animacja przesuwania nadąża.
+func (is *island) wheelCtrl(d int) {
+	if is.key.kind == vPage {
+		is.navStep(-d)
 	}
-	if k.kind == vPage && k.sub == pgTimer && !is.cfg.Timer.active() {
-		is.endTimerEdit(true)
-		if z != nil && z.id == "tedit" && is.mx > z.x+z.w*.55 { // nad sekundami: co 10 s
-			is.setTimer(max(is.cfg.Timer.Set+d*10, 10))
-			is.p.Save()
-		} else {
-			is.rollTimer(d)
+}
+
+// wheelPage: kółko nad elementem strony, który sam go używa: oś czasu muzyki (głośność), podziałka
+// i czas minutnika, przewijane listy powiadomień i alarmów, flagi stopera, suwaki, godzina alarmu.
+// Zwraca false, gdy pod kursorem nie ma takiego elementu.
+func (is *island) wheelPage(d int) bool {
+	k := is.key
+	for i := len(is.zones) - 1; i >= 0; i-- {
+		z := is.zones[i]
+		if is.mx < z.x || is.mx >= z.x+z.w || is.my < z.y || is.my >= z.y+z.h {
+			continue
 		}
-		return
-	}
-	if z == nil {
-		return
-	}
-	switch z.id {
-	case "slider":
-		s := &sliders[z.arg]
-		is.setSlider(z.arg, *s.at(&is.cfg.Look)+float32(d)*s.step)
-	case "ah", "am":
-		i := z.arg
-		if i < 0 {
-			i = -i
+		switch z.id {
+		case "tlarea", "seek", "vol":
+			if k.sub == pgMedia && is.media != nil {
+				is.volSet, is.volUntil = is.now, is.now+1300
+				is.sendVol(float32(d)*.04, -1)
+				return true
+			}
+		case "truler", "tedit":
+			if k.sub == pgTimer && !is.cfg.Timer.active() {
+				is.endTimerEdit(true)
+				if z.id == "tedit" && is.mx > z.x+z.w*.55 { // nad sekundami: co 10 s
+					is.setTimer(max(is.cfg.Timer.Set+d*10, 10))
+					is.p.Save()
+				} else {
+					is.rollTimer(d)
+				}
+				return true
+			}
+		case "nopen", "nreply", "ndel":
+			if len(is.notifs) > 3 {
+				is.scroll = max(0, min(is.scroll-d, len(is.notifs)-3))
+				return true
+			}
+		case "aedit", "aon":
+			if is.aed == 0 && len(is.cfg.Alarms) > alarmRows {
+				is.ascroll = max(0, min(is.ascroll-d, len(is.cfg.Alarms)-alarmRows))
+				return true
+			}
+		case "laps":
+			if is.lapEnd(is.lapStep()) > 0 { // w dół: starsze flagi
+				is.rollLaps(-d)
+				return true
+			}
+		case "slider":
+			s := &sliders[z.arg]
+			is.setSlider(z.arg, *s.at(&is.cfg.Look)+float32(d)*s.step)
+			return true
+		case "ah", "am":
+			i := z.arg
+			if i < 0 {
+				i = -i
+			}
+			is.bumpAlarm(i-1, z.id == "ah", d)
+			return true
 		}
-		is.bumpAlarm(i-1, z.id == "ah", d)
 	}
+	return false
+}
+
+// passive: strefy, które nie reagują na kliknięcie (tło strony, dół wyspy, obszary dla kółka).
+func passive(id string) bool {
+	return id == "page" || id == "navbar" || id == "tlarea" || id == "laps"
 }
 
 // setActions dopina do powiadomienia oryginalne przyciski z dymka Windows.
@@ -1871,4 +1968,28 @@ func (is *island) setChat(id int64) {
 			n.Chat = true
 		}
 	}
+}
+
+// tickNav: kropki stron wysuwają się po najechaniu na dół wyspy (przy ikonach to bez znaczenia).
+func (is *island) tickNav(dt float32) {
+	page := is.key.kind == vPage && is.hover
+	if !page {
+		is.navHot = false
+	}
+	is.navA.to = 0
+	if page && is.navHot && !is.dragging && is.cfg.Look.Dots {
+		is.navA.to = 100
+	}
+	is.navA.step(dt, 400, 40)
+}
+
+// tickSlide: położenie w kolejności stron goni bieżącą stronę; przy otwieraniu wyspy od razu na miejscu.
+func (is *island) tickSlide(dt float32) {
+	at, _ := is.navAt()
+	is.slide.to = float32(at) * 100
+	if is.key.kind != vPage || is.oldKey.kind != vPage && is.fade < .05 {
+		is.slide.v, is.slide.vel = is.slide.to, 0
+		return
+	}
+	is.slide.step(dt, 190, 27) // krytyczne tłumienie: szybko, bez odbicia
 }
