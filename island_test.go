@@ -1007,11 +1007,9 @@ func TestLapsScroll(t *testing.T) {
 	}
 	over(t, is, "laps", 0)
 	is.wheel(-1)
-	if is.lapAt != 0 || is.cfg.Page == pgStop {
-		t.Fatal("trzy flagi się mieszczą: kółko zmienia stronę", is.lapAt, is.cfg.Page)
+	if is.lapAt != 0 || is.cfg.Page != pgStop {
+		t.Fatal("trzy flagi się mieszczą: nie ma czego przesuwać, strona zostaje", is.lapAt, is.cfg.Page)
 	}
-	is.openPage(pgStop)
-	at = run(is, at, .6)
 	for i := 0; i < 9; i++ {
 		at = hit(t, is, at, "slap", 0)
 		at = run(is, at, .4)

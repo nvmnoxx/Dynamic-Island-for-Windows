@@ -127,6 +127,7 @@ func (is *island) draw(c *canvas, px, py int) {
 	}
 
 	is.zones = is.zones[:0]
+	is.drawArtGlow(c, px, py)
 	// zmiana strony na stronę: zamiast przenikania strony przesuwają się w bok (drawBodies)
 	slide := is.oldKey.kind == vPage && is.key.kind == vPage
 	if is.fade < .1 && is.oldKey != is.key && !slide {
@@ -253,11 +254,8 @@ func (is *island) drawCompact(c *canvas, act int) {
 	is.zone(0, 0, w, h, "expand", 0)
 	switch act {
 	case actMedia:
-		// napisy: zamiast okładki i tytułu bieżąca linijka tekstu na tle w kolorze okładki
+		// napisy: zamiast okładki i tytułu bieżąca linijka tekstu (tło w kolorze okładki: drawArtGlow)
 		if t, ok := is.lyricNow(); ok && is.now >= is.volUntil {
-			if m := is.media; m.Art != nil {
-				c.vgrad(-2, 0, w+4, h+2, artGlow(m.Art.accent, bgCol), .35, 1)
-			}
 			tw := w - 18 - 44
 			al := clamp01(float32(is.now-is.lyr.lineAt) / 220)
 			c.text(18+tw/2, cy+4.8, ellipsis(t, 13.5, bold, tw), 13.5, bold, .5, white, al)
@@ -502,9 +500,18 @@ func (is *island) drawPage(c *canvas, p int, px, py int) {
 	if hot := is.zone(0, end-10, W, H-end+10, "navbar", 0); is.addZones {
 		is.navHot = hot
 	}
-	is.drawArtGlow(c, W, is.near(pgMedia))
 	is.drawHeader(c, W)
+	// treść kończy się nad paskiem stron: przy zmianie wysokości i przesuwaniu stron pasek nigdy
+	// nie wchodzi na przyciski (7 px zapasu, tyle wystaje podświetlenie przycisku pod koniec treści)
+	bottom := float32(navIcons)
+	if is.cfg.Look.Dots {
+		bottom = map[bool]float32{true: navH, false: navPad}[is.navOpen()]
+	}
+	if row := int((min(is.h.v, H)-bottom+7)*c.s + c.oy); row < c.h {
+		c.clipEnd = max(row, 0)*c.w + 1 // +1: zero znaczyłoby „bez przycięcia”
+	}
 	is.drawBodies(c, p, px, py)
+	c.clipEnd = 0
 	// pasek stron stoi przy dolnej krawędzi wyspy, także gdy wyspa zmienia wysokość
 	is.origin(c, -W/2, is.y.v, px, py)
 	if is.cfg.Look.Dots {
@@ -689,21 +696,44 @@ func (is *island) drawNavIcons(c *canvas, p int, W, cy float32) {
 }
 
 // drawArtGlow: przy włączonych napisach tło strony muzyki przechodzi u dołu w kolor okładki.
-func (is *island) drawArtGlow(c *canvas, W, shown float32) {
+// glowTarget: ile koloru okładki ma być w tle: strona muzyki z napisami (także gdy odjeżdża w bok)
+// albo mała wyspa z bieżącą linijką tekstu.
+func (is *island) glowTarget() float32 {
 	m := is.media
-	if m == nil || m.Art == nil || !is.lyricsShown() || shown <= 0 {
+	if m == nil || m.Art == nil || !is.lyricsShown() {
+		return 0
+	}
+	switch k := is.key; {
+	case k.kind == vPage:
+		return is.near(pgMedia)
+	case k == viewKey{vCompact, actMedia}:
+		if _, ok := is.lyricNow(); ok && is.now >= is.volUntil {
+			return 1
+		}
+	}
+	return 0
+}
+
+// drawArtGlow: jedno tło w kolorze okładki pod wszystkimi widokami, na całą bieżącą (animowaną)
+// wielkość wyspy razem z „uszami” wycięcia. Dzięki temu przy zwijaniu, rozwijaniu i przesuwaniu stron
+// nie zostają czarne pasy ani krawędzie. Rozjaśnia się w rytm basu: kolor idzie w stronę żywego
+// koloru okładki. Niska wyspa (mała, z linijką tekstu) jest zabarwiona mocniej także u góry.
+func (is *island) drawArtGlow(c *canvas, px, py int) {
+	g, m := clamp01(is.artA.v/100), is.media
+	if g <= 0 || m == nil || m.Art == nil {
 		return
 	}
-	// pojawia się razem z kolumną napisów i znika, gdy strona muzyki odjeżdża w bok
-	f := clamp01((is.pageSpan(pgMedia)-pageW)/lyrW) * shown
-	if f <= 0 {
-		return
-	}
-	// rozjaśnia się w rytm basu: kolor idzie w stronę żywego koloru okładki
 	b := clamp01(is.bass)
 	col := blend(artGlow(m.Art.accent, bgCol), m.Art.accent, .7*b)
-	// cała wyspa w jej bieżącym, animowanym rozmiarze: przy poszerzaniu nie zostają czarne paski po bokach
-	c.vgrad(W/2-is.w.v/2-2, 0, is.w.v+4, max(is.h.v, 1)+2, col, .12*b*f, f*(.8+.2*b))
+	tall := clamp01((is.h.v - 40) / 80) // 0 = mała wyspa, 1 = rozwinięta strona
+	a0 := (.35+.1*b)*(1-tall) + .12*b*tall
+	a1 := 1*(1-tall) + (.8+.2*b)*tall
+	e := is.ear() + 2
+	is.origin(c, -is.w.v/2, is.y.v, px, py)
+	al := c.alpha
+	c.alpha = 1
+	c.vgrad(-e, 0, is.w.v+2*e, max(is.h.v, 1)+2, col, a0*g, a1*g)
+	c.alpha = al
 }
 
 // artGlow: kolor okładki przyciemniony (na ciemnej wyspie) albo rozjaśniony (na jasnej),

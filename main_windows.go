@@ -506,7 +506,11 @@ func (a *app) wndProc(h, msg, wp, lp uintptr) uintptr {
 		if d := a.wheelAcc / 120; d != 0 {
 			a.wheelAcc -= d * 120
 			a.is.mouse(a.cursor())
-			a.is.wheel(d)
+			if wp&8 != 0 { // MK_CONTROL: Ctrl + kółko zmienia strony
+				a.is.wheelCtrl(d)
+			} else {
+				a.is.wheel(d)
+			}
 		}
 		return 0
 	case 0x7E, 0x2E0, 0x1A:
@@ -798,7 +802,7 @@ func (a *app) loop() {
 		}
 		a.is.peak = math.Float32frombits(peakBits.Load())
 		a.is.bass = math.Float32frombits(bassBits.Load())
-		bassWant.Store(a.is.key == viewKey{vPage, pgMedia} && a.is.lyricsShown())
+		bassWant.Store(a.is.artA.to > 0) // tło w kolorze okładki: strona muzyki albo mała wyspa z napisami
 		a.is.mouse(a.cursor())
 		a.is.tick(now, dt)
 		if on := (a.is.key == viewKey{vPage, pgMedia}); on != mediaPage.Load() {

@@ -4,6 +4,7 @@ package main
 
 import (
 	"fmt"
+	"image"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -230,7 +231,7 @@ func TestNavDots(t *testing.T) {
 	}
 }
 
-// Kółko zmienia stronę wszędzie poza elementami, które same go używają.
+// Ctrl + kółko zmienia stronę wszędzie na wyspie; samo kółko działa tylko na elementach, które go używają.
 func TestWheelPages(t *testing.T) {
 	is, p := mk()
 	at := run(is, base, .5)
@@ -247,13 +248,18 @@ func TestWheelPages(t *testing.T) {
 		t.Fatal("kółko nad osią czasu", is.cfg.Page, p.log)
 	}
 	at = run(is, at, 2)
-	over(t, is, "app", 0) // okładka: następna strona
+	over(t, is, "app", 0) // okładka: samo kółko nic nie robi
+	n := len(p.log)
 	is.wheel(-1)
-	nav := is.navPages()
-	if is.cfg.Page != nav[1] {
-		t.Fatal("kółko nad okładką", is.cfg.Page)
+	if is.cfg.Page != pgMedia || len(p.log) != n {
+		t.Fatal("samo kółko nad okładką", is.cfg.Page, p.log[n:])
 	}
-	is.wheel(-1) // kolejne zdarzenie od razu przełącza dalej, animacja nadąża
+	nav := is.navPages()
+	is.wheelCtrl(-1) // Ctrl + kółko: następna strona
+	if is.cfg.Page != nav[1] {
+		t.Fatal("Ctrl + kółko", is.cfg.Page)
+	}
+	is.wheelCtrl(-1) // kolejne zdarzenie od razu przełącza dalej, animacja nadąża
 	if is.cfg.Page != nav[2] {
 		t.Fatal("szybkie kręcenie", is.cfg.Page)
 	}
@@ -269,10 +275,20 @@ func TestWheelPages(t *testing.T) {
 		t.Fatal("kółko nad podziałką i czasem minutnika", is.cfg.Page, is.cfg.Timer.Set)
 	}
 	set = is.cfg.Timer.Set
-	over(t, is, "tstart", 0) // przycisk startu: poprzednia strona, minutnik bez zmian
-	is.wheel(1)
+	is.wheelCtrl(1) // Ctrl + kółko nad podziałką: poprzednia strona, minutnik bez zmian
 	if is.cfg.Page == pgTimer || is.cfg.Timer.Set != set {
-		t.Fatal("kółko nad przyciskiem minutnika", is.cfg.Page, is.cfg.Timer.Set)
+		t.Fatal("Ctrl + kółko nad podziałką", is.cfg.Page, is.cfg.Timer.Set)
+	}
+	is.wheelCtrl(99) // na początku listy stron zostaje pierwsza
+	if is.cfg.Page != nav[0] {
+		t.Fatal("pierwsza strona", is.cfg.Page)
+	}
+	is.cfg.Page = pgTimer // zwinięta wyspa: Ctrl + kółko nic nie zmienia
+	is.open = false
+	run(is, at, .5)
+	is.wheelCtrl(-1)
+	if is.cfg.Page != pgTimer {
+		t.Fatal("zwinięta wyspa", is.cfg.Page)
 	}
 }
 
@@ -444,5 +460,69 @@ func TestPageSlide(t *testing.T) {
 	run(is, at, 1)
 	if is.slide.v != 100 {
 		t.Fatal("na miejscu", is.slide.v)
+	}
+}
+
+// Tło w kolorze okładki jest jedno dla całej wyspy: przy zwijaniu strony z napisami do małej wyspy
+// i z powrotem nie znika ani na chwilę, a dół wyspy nigdy nie robi się czarny.
+func TestGlowTransitions(t *testing.T) {
+	is, _ := mk()
+	at := run(is, base, .5)
+	is.mouse(0, 20)
+	m := sampleMedia()
+	m.PosAt, m.Art = is.now, solidPic(rgb{40, 90, 200})
+	is.setMedia(m)
+	is.cfg.Lyrics = true
+	is.lyricsResult(lyricsKey(m), sampleLyrics(), nil)
+	is.openPage(pgMedia)
+	at = run(is, at, 1.5)
+	check := func(why string) {
+		t.Helper()
+		if g := is.artA.v / 100; g < .95 {
+			t.Fatal(why, ": tło okładki przygasło", g)
+		}
+		c, x, y := frame(is, 1)
+		yy := int(is.y.v+is.h.v-6) - y
+		xx := int(-is.w.v/2+30) - x
+		i := (yy*c.w + xx) * 4
+		if c.mask[yy*c.w+xx] == 255 && int(c.pix[i]) < 40 { // niebieski kanał (BGRA)
+			t.Fatal(why, ": czarny dół wyspy", c.pix[i:i+3], is.h.v)
+		}
+	}
+	check("strona")
+	is.mouse(3000, 900) // zwinięcie do małej wyspy z linijką tekstu
+	for i := 0; i < 50; i++ {
+		at = run(is, at, 1.0/60)
+		check("zwijanie")
+	}
+	if is.key != (viewKey{vCompact, actMedia}) {
+		t.Fatal(is.key)
+	}
+	is.mouse(0, 20) // i z powrotem
+	is.expand()
+	for i := 0; i < 50; i++ {
+		at = run(is, at, 1.0/60)
+		check("rozwijanie")
+	}
+}
+
+func solidPic(c rgb) *pic {
+	m := image.NewNRGBA(image.Rect(0, 0, 8, 8))
+	for i := 0; i < len(m.Pix); i += 4 {
+		m.Pix[i], m.Pix[i+1], m.Pix[i+2], m.Pix[i+3] = c.r, c.g, c.b, 255
+	}
+	return newPic(m)
+}
+
+// Przycięcie płótna od dołu: treść strony nie rysuje się na pasku stron.
+func TestCanvasClip(t *testing.T) {
+	c := &canvas{w: 10, h: 10, pix: make([]byte, 400), mask: make([]uint8, 100), s: 1, alpha: 1}
+	for i := range c.mask {
+		c.mask[i] = 255
+	}
+	c.clipEnd = 5*c.w + 1
+	c.rect(0, 0, 10, 10, 0, rgb{255, 255, 255}, 1)
+	if c.pix[(2*c.w+3)*4] == 0 || c.pix[(7*c.w+3)*4] != 0 {
+		t.Fatal("przycięcie", c.pix[(2*c.w+3)*4], c.pix[(7*c.w+3)*4])
 	}
 }

@@ -10,15 +10,16 @@ import (
 type rgb struct{ r, g, b uint8 }
 
 type canvas struct {
-	w, h   int
-	pix    []byte  // BGRA premultiplied
-	mask   []uint8 // przycięcie do kształtu wyspy
-	s      float32 // skala DPI
-	ox     float32 // przesunięcie układu (px)
-	oy     float32
-	alpha  float32   // krycie całej warstwy treści
-	back   *backdrop // rozmyte tło pod wyspą
-	sx, sy int       // pozycja obrazu na ekranie
+	w, h    int
+	pix     []byte  // BGRA premultiplied
+	mask    []uint8 // przycięcie do kształtu wyspy
+	s       float32 // skala DPI
+	ox      float32 // przesunięcie układu (px)
+	oy      float32
+	alpha   float32   // krycie całej warstwy treści
+	back    *backdrop // rozmyte tło pod wyspą
+	sx, sy  int       // pozycja obrazu na ekranie
+	clipEnd int       // >0: nic nie rysuj od tego indeksu piksela w dół (treść strony nad paskiem stron)
 }
 
 // --- wypełnianie wielokątów z dokładnym pokryciem pikseli ---
@@ -154,6 +155,9 @@ func fillPolys(polys [][]pt) *sprite {
 // --- mieszanie ---
 
 func (c *canvas) put(i int, col rgb, a uint32) {
+	if c.clipEnd > 0 && i >= c.clipEnd {
+		return
+	}
 	a = a * uint32(c.mask[i]) / 255
 	if a == 0 {
 		return

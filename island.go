@@ -271,6 +271,7 @@ type island struct {
 	navA                       spring // widoczność kropek stron (x100)
 	navHot                     bool   // kursor nad paskiem kropek
 	slide                      spring // położenie w kolejności stron (x100), przesuwanie przy zmianie strony
+	artA                       spring // ile koloru okładki w tle (x100): napisy na stronie muzyki i na małej wyspie
 
 	ring      string // "", "timer", "alarm"
 	ringAlarm int
@@ -588,6 +589,8 @@ func (is *island) tick(t time.Time, dt float32) {
 	is.rollTitle(dt)
 	is.tickNav(dt)
 	is.tickSlide(dt)
+	is.artA.to = is.glowTarget() * 100
+	is.artA.step(dt, 400, 40)
 	is.tickLyrics()
 	is.stepLyrics(dt)
 	is.rul.to = float32(is.cfg.Timer.Set) / 60 * tickGap
@@ -640,7 +643,7 @@ func (is *island) tick(t time.Time, dt float32) {
 
 // wait zwraca, ile ms można odczekać do następnej klatki (0 = pełna płynność).
 func (is *island) wait() int {
-	for _, s := range []*spring{&is.w, &is.h, &is.y, &is.r, &is.bub, &is.peek, &is.glow, &is.volMix, &is.zoom, &is.pos, &is.nt, &is.rul, &is.laps, &is.lyr.y, &is.navA, &is.slide} {
+	for _, s := range []*spring{&is.w, &is.h, &is.y, &is.r, &is.bub, &is.peek, &is.glow, &is.volMix, &is.zoom, &is.pos, &is.nt, &is.rul, &is.laps, &is.lyr.y, &is.navA, &is.slide, &is.artA} {
 		if !s.still() {
 			return 0
 		}
@@ -1868,10 +1871,7 @@ func (is *island) bumpAlarm(i int, hour bool, d int) {
 func (is *island) wheel(d int) {
 	k := is.key
 	if k.kind == vPage {
-		// kółko zmienia stronę, chyba że kursor jest nad czymś, co samo używa kółka
-		if !is.wheelPage(d) {
-			is.navStep(-d) // w dół: następna strona; animacja nadąża za kolejnymi zmianami
-		}
+		is.wheelPage(d) // samo kółko działa tylko na elementach, które go używają; strony zmienia Ctrl + kółko
 		return
 	}
 	if is.media != nil && k.kind == vCompact && k.sub == actMedia {
@@ -1880,9 +1880,17 @@ func (is *island) wheel(d int) {
 	}
 }
 
+// wheelCtrl: Ctrl + kółko nad rozwiniętą wyspą zmienia stronę, cokolwiek jest pod kursorem
+// (w dół: następna strona). Każde zdarzenie od razu, animacja przesuwania nadąża.
+func (is *island) wheelCtrl(d int) {
+	if is.key.kind == vPage {
+		is.navStep(-d)
+	}
+}
+
 // wheelPage: kółko nad elementem strony, który sam go używa: oś czasu muzyki (głośność), podziałka
 // i czas minutnika, przewijane listy powiadomień i alarmów, flagi stopera, suwaki, godzina alarmu.
-// Zwraca false, gdy pod kursorem nie ma takiego elementu: wtedy kółko zmienia stronę.
+// Zwraca false, gdy pod kursorem nie ma takiego elementu.
 func (is *island) wheelPage(d int) bool {
 	k := is.key
 	for i := len(is.zones) - 1; i >= 0; i-- {
