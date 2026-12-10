@@ -1,0 +1,325 @@
+package main
+
+// Osobne okna z panelem (ustawienia, powitanie): zwykłe okno Windows z paskiem tytułu,
+// a treść rysowana tym samym rendererem co wyspa i kopiowana na ekran w WM_PAINT.
+
+import (
+	"runtime"
+	"syscall"
+	"time"
+	"unicode/utf16"
+	"unsafe"
+)
+
+var (
+	pBeginPaint      = user32.NewProc("BeginPaint")
+	pEndPaint        = user32.NewProc("EndPaint")
+	pGetClientRect   = user32.NewProc("GetClientRect")
+	pInvalidateRect  = user32.NewProc("InvalidateRect")
+	pDestroyWindow   = user32.NewProc("DestroyWindow")
+	pTrackMouseEvent = user32.NewProc("TrackMouseEvent")
+	pGetDpiForWindow = user32.NewProc("GetDpiForWindow")
+	pAdjustRectDpi   = user32.NewProc("AdjustWindowRectExForDpi")
+	pSetDIBits       = gdi32.NewProc("SetDIBitsToDevice")
+	pDwmSetAttr      = dwmapi.NewProc("DwmSetWindowAttribute")
+)
+
+const panelClass = "DynamicIslandPanel"
+
+// pwin: jedno okno z panelem.
+type pwin struct {
+	name    string
+	hwnd    uintptr
+	p       panel
+	cv      canvas
+	scale   float32
+	style   uintptr
+	high    uint16
+	wheel   int
+	track   bool
+	drawn   time.Time
+	caption uint32 // kolor paska tytułu ustawiony ostatnio (+1, 0 = jeszcze nie)
+}
+
+// Window otwiera okno ustawień albo powitania; gdy już jest otwarte, wyciąga je na wierzch.
+func (a *app) Window(name string) {
+	for _, w := range a.wins {
+		if w.name == name {
+			pShowWindow.Call(w.hwnd, 9) // SW_RESTORE
+			pSetForeground.Call(w.hwnd)
+			return
+		}
+	}
+	var p panel
+	switch name {
+	case "settings":
+		p = newSetWin(a.is)
+	case "welcome":
+		p = newWelcome(a.is)
+	default:
+		return
+	}
+	a.openWin(name, p)
+}
+
+func (a *app) Quit() { pPostQuit.Call(0) }
+
+func (a *app) openWin(name string, p panel) {
+	if a.panelProc == 0 {
+		a.panelProc = syscall.NewCallback(a.winProc)
+		cls := u16(panelClass)
+		big, _, _ := pLoadImage.Call(a.inst, 1, 1, 32, 32, 0x8000)
+		small, _, _ := pLoadImage.Call(a.inst, 1, 1, 16, 16, 0x8000)
+		wc := struct {
+			cb, style   uint32
+			proc        uintptr
+			cx, wx      int32
+			inst, icon  uintptr
+			cursor, bg  uintptr
+			menu, class uintptr
+			small       uintptr
+		}{style: 3, proc: a.panelProc, inst: a.inst, icon: big, cursor: a.arrow, class: uintptr(unsafe.Pointer(cls)), small: small}
+		wc.cb = uint32(unsafe.Sizeof(wc))
+		pRegisterClassEx.Call(uintptr(unsafe.Pointer(&wc)))
+		runtime.KeepAlive(cls)
+	}
+	w, h, minW, _ := p.size()
+	style := uintptr(0x00CF0000) // WS_OVERLAPPEDWINDOW
+	if minW == 0 {
+		style = 0x00C00000 | 0x00080000 | 0x00020000 // pasek tytułu, menu okna, minimalizacja: stały rozmiar
+	}
+	sc := max(a.scale, 1)
+	ww, wh := a.outer(style, uint32(sc*96), w*sc, h*sc)
+	// na środku obszaru roboczego ekranu z wyspą, ale nie większe od niego
+	ww, wh = min(ww, a.wrc.r-a.wrc.l), min(wh, a.wrc.b-a.wrc.t)
+	x, y := a.wrc.l+(a.wrc.r-a.wrc.l-ww)/2, a.wrc.t+(a.wrc.b-a.wrc.t-wh)/2
+	title := u16(appName)
+	hwnd, _, e := pCreateWindowEx.Call(0, uintptr(unsafe.Pointer(u16(panelClass))), uintptr(unsafe.Pointer(title)), style,
+		uintptr(x), uintptr(y), uintptr(ww), uintptr(wh), 0, 0, a.inst, 0)
+	runtime.KeepAlive(title)
+	if hwnd == 0 {
+		logf("window %s: %v", name, e)
+		return
+	}
+	pw := &pwin{name: name, hwnd: hwnd, p: p, scale: sc, style: style}
+	if d, _, _ := pGetDpiForWindow.Call(hwnd); d >= 48 && d <= 960 {
+		pw.scale = float32(d) / 96
+	}
+	a.wins = append(a.wins, pw)
+	a.is.cfg.Look.apply()
+	pw.titleBar()
+	pShowWindow.Call(hwnd, 5) // SW_SHOW
+	pSetForeground.Call(hwnd)
+	logf("window: %s", name)
+}
+
+// outer: rozmiar okna razem z ramką i paskiem tytułu dla obszaru treści w*h pikseli.
+func (a *app) outer(style uintptr, dpi uint32, w, h float32) (int32, int32) {
+	rc := rect{0, 0, int32(w + .5), int32(h + .5)}
+	if pAdjustRectDpi.Find() == nil {
+		pAdjustRectDpi.Call(uintptr(unsafe.Pointer(&rc)), style, 0, 0, uintptr(dpi))
+	}
+	return rc.r - rc.l, rc.b - rc.t
+}
+
+// titleBar: ciemny albo jasny pasek tytułu w kolorze tła okna (Windows 11; starsze systemy pomijają).
+func (w *pwin) titleBar() {
+	bg := swBg()
+	col := uint32(bg.r) | uint32(bg.g)<<8 | uint32(bg.b)<<16
+	if w.caption == col+1 {
+		return
+	}
+	w.caption = col + 1
+	dark := int32(1)
+	if swLight() {
+		dark = 0
+	}
+	txt := uint32(white.r) | uint32(white.g)<<8 | uint32(white.b)<<16
+	pDwmSetAttr.Call(w.hwnd, 20, uintptr(unsafe.Pointer(&dark)), 4) // DWMWA_USE_IMMERSIVE_DARK_MODE
+	pDwmSetAttr.Call(w.hwnd, 35, uintptr(unsafe.Pointer(&col)), 4)  // DWMWA_CAPTION_COLOR
+	pDwmSetAttr.Call(w.hwnd, 36, uintptr(unsafe.Pointer(&txt)), 4)  // DWMWA_TEXT_COLOR
+}
+
+// osPtr: wskaźnik na pamięć systemu przekazany w lParam (MINMAXINFO, RECT).
+func osPtr(p uintptr) unsafe.Pointer { return *(*unsafe.Pointer)(unsafe.Pointer(&p)) }
+
+func (a *app) winOf(h uintptr) *pwin {
+	for _, w := range a.wins {
+		if w.hwnd == h {
+			return w
+		}
+	}
+	return nil
+}
+
+// refreshWins rysuje okna od nowa co pół sekundy: ustawienia zmienione na wyspie, postęp aktualizacji.
+func (a *app) refreshWins(now time.Time) {
+	for _, w := range a.wins {
+		if now.Sub(w.drawn) > 500*time.Millisecond {
+			if ic, _, _ := pIsIconic.Call(w.hwnd); ic == 0 {
+				pInvalidateRect.Call(w.hwnd, 0, 0)
+			}
+		}
+	}
+}
+
+// changed: po każdym zdarzeniu okno rysuje się od nowa albo zamyka, gdy panel skończył.
+func (w *pwin) changed() {
+	if w.p.done() {
+		pDestroyWindow.Call(w.hwnd)
+		return
+	}
+	pInvalidateRect.Call(w.hwnd, 0, 0)
+}
+
+func (w *pwin) paint() {
+	var ps [72]byte
+	hdc, _, _ := pBeginPaint.Call(w.hwnd, uintptr(unsafe.Pointer(&ps[0])))
+	defer pEndPaint.Call(w.hwnd, uintptr(unsafe.Pointer(&ps[0])))
+	var rc rect
+	pGetClientRect.Call(w.hwnd, uintptr(unsafe.Pointer(&rc)))
+	cw, ch := int(rc.r-rc.l), int(rc.b-rc.t)
+	if cw <= 0 || ch <= 0 || hdc == 0 {
+		return
+	}
+	c := &w.cv
+	n := cw * ch
+	if cap(c.mask) < n {
+		c.pix, c.mask = make([]byte, n*4), make([]uint8, n)
+		for i := range c.mask {
+			c.mask[i] = 255 // okno bez przycinania do kształtu
+		}
+	}
+	c.pix, c.mask = c.pix[:n*4], c.mask[:n]
+	c.w, c.h, c.s, c.alpha, c.ox, c.oy, c.clipEnd, c.back = cw, ch, w.scale, 1, 0, 0, 0, nil
+	w.p.draw(c)
+	w.titleBar()
+	bi := struct {
+		size          uint32
+		w, h          int32
+		planes, bits  uint16
+		comp, img     uint32
+		xp, yp        int32
+		used, imp, cl uint32
+	}{size: 40, w: int32(cw), h: -int32(ch), planes: 1, bits: 32}
+	pSetDIBits.Call(hdc, 0, 0, uintptr(cw), uintptr(ch), 0, 0, 0, uintptr(ch), uintptr(unsafe.Pointer(&c.pix[0])), uintptr(unsafe.Pointer(&bi)), 0)
+	w.drawn = time.Now()
+}
+
+func (a *app) winProc(h, msg, wp, lp uintptr) uintptr {
+	w := a.winOf(h)
+	if w == nil {
+		r, _, _ := pDefWindowProc.Call(h, msg, wp, lp)
+		return r
+	}
+	at := func() (float32, float32) { return float32(int16(lp)) / w.scale, float32(int16(lp>>16)) / w.scale }
+	switch uint32(msg) {
+	case 0x0F: // WM_PAINT
+		w.paint()
+		return 0
+	case 0x14: // WM_ERASEBKGND: całe okno i tak jest zamalowywane
+		return 1
+	case 0x05: // WM_SIZE
+		pInvalidateRect.Call(h, 0, 0)
+		return 0
+	case 0x24: // WM_GETMINMAXINFO: najmniejszy rozmiar okna
+		if _, _, mw, mh := w.p.size(); mw > 0 {
+			x, y := a.outer(w.style, uint32(w.scale*96), mw*w.scale, mh*w.scale)
+			mm := (*[10]int32)(osPtr(lp))
+			mm[6], mm[7] = x, y
+		}
+		return 0
+	case 0x2E0: // WM_DPICHANGED: okno przeniesione na ekran o innej skali
+		w.scale = float32(wp&0xFFFF) / 96
+		r := (*rect)(osPtr(lp))
+		pSetWindowPos.Call(h, 0, uintptr(r.l), uintptr(r.t), uintptr(r.r-r.l), uintptr(r.b-r.t), 4|0x10)
+		pInvalidateRect.Call(h, 0, 0)
+		return 0
+	case 0x200: // WM_MOUSEMOVE
+		if !w.track {
+			tme := struct {
+				cb, flags uint32
+				hwnd      uintptr
+				hover     uint32
+			}{cb: 24, flags: 2, hwnd: h} // TME_LEAVE
+			pTrackMouseEvent.Call(uintptr(unsafe.Pointer(&tme)))
+			w.track = true
+		}
+		x, y := at()
+		w.p.mouse(x, y, true)
+		w.changed()
+		return 0
+	case 0x2A3: // WM_MOUSELEAVE
+		w.track = false
+		w.p.mouse(-1, -1, false)
+		w.changed()
+		return 0
+	case 0x201, 0x203: // WM_LBUTTONDOWN, podwójne kliknięcie
+		x, y := at()
+		w.p.mouse(x, y, true)
+		pSetCapture.Call(h)
+		w.p.down()
+		w.changed()
+		return 0
+	case 0x202: // WM_LBUTTONUP
+		pReleaseCapture.Call()
+		w.p.up()
+		w.changed()
+		return 0
+	case 0x20A: // WM_MOUSEWHEEL
+		w.wheel += int(int16(wp >> 16))
+		if d := w.wheel / 120; d != 0 {
+			w.wheel -= d * 120
+			w.p.wheel(d)
+			w.changed()
+		}
+		return 0
+	case 0x20: // WM_SETCURSOR
+		if lp&0xFFFF == 1 { // HTCLIENT
+			c := a.arrow
+			if w.p.clickable() {
+				c = a.hand
+			}
+			pSetCursor.Call(c)
+			return 1
+		}
+	case 0x100: // WM_KEYDOWN
+		c, _, _ := pGetKeyState.Call(0x11)
+		l, _, _ := pGetKeyState.Call(0x12)
+		if w.p.key(int(wp), c&0x8000 != 0 && l&0x8000 == 0) {
+			pDestroyWindow.Call(h)
+			return 0
+		}
+		w.changed()
+		return 0
+	case 0x102: // WM_CHAR
+		u := uint16(wp)
+		switch {
+		case u < 32 || u == 0x7F:
+			return 0
+		case u >= 0xD800 && u < 0xDC00:
+			w.high = u
+			return 0
+		case u >= 0xDC00 && u < 0xE000:
+			w.p.typed(string(utf16.DecodeRune(rune(w.high), rune(u))))
+		default:
+			w.p.typed(string(rune(u)))
+		}
+		w.changed()
+		return 0
+	case 0x10: // WM_CLOSE
+		pDestroyWindow.Call(h)
+		return 0
+	case 0x02: // WM_DESTROY: tylko to okno, program działa dalej
+		for i, x := range a.wins {
+			if x == w {
+				a.wins = append(a.wins[:i:i], a.wins[i+1:]...)
+				break
+			}
+		}
+		a.dirty = true
+		return 0
+	}
+	r, _, _ := pDefWindowProc.Call(h, msg, wp, lp)
+	return r
+}

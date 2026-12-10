@@ -84,6 +84,8 @@ type platform interface {
 	CheckUpdate()                          // wynik wraca przez updateResult
 	InstallUpdate(r *ghRelease, user bool) // pobiera i podmienia plik programu: updateProgress, updateReady albo updateFailed; user = kliknięte
 	Restart()                              // uruchamia program od nowa (po aktualizacji)
+	Window(name string)                    // osobne okno: "settings" (ustawienia) albo "welcome" (powitanie)
+	Quit()                                 // zamyka program
 }
 
 // reply to trwające odpisywanie na wiadomość.
@@ -277,7 +279,8 @@ type island struct {
 	cities                     []city
 	cityBusy, cityErr          bool
 	cityNone                   bool
-	callIgnored                bool // użytkownik zignorował trwające połączenie: baner nie wraca
+	callIgnored                bool   // użytkownik zignorował trwające połączenie: baner nie wraca
+	prevVer                    string // wersja przed aktualizacją (ekran powitalny)
 	ascroll                    int
 	dragSl                     int // przeciągany suwak ustawień (numer+1)
 	slVal                      float32
@@ -1607,6 +1610,8 @@ func (is *island) click(id string, arg int) {
 		is.p.DiscordConnect("", "")
 	case "stab":
 		is.setTab = arg
+	case "swopen": // osobne okno ustawień
+		is.p.Window("settings")
 	case "color":
 		set := [][]string{bgColors, accentColors}[arg/10]
 		is.setColor(arg/10, set[arg%10])

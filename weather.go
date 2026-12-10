@@ -366,8 +366,11 @@ func (is *island) endCity() {
 }
 
 // searchCity: Enter w polu miasta.
-func (is *island) searchCity() {
-	if q := strings.TrimSpace(is.cityEd.String()); q != "" {
+func (is *island) searchCity() { is.findCity(is.cityEd.String()) }
+
+// findCity: wyszukiwanie miasta z wyspy albo z okna ustawień; wyniki trafiają do is.cities.
+func (is *island) findCity(q string) {
+	if q = strings.TrimSpace(q); q != "" {
 		is.cityBusy, is.cities, is.cityNone, is.cityErr = true, nil, false, false
 		is.p.FindCity(q)
 	}

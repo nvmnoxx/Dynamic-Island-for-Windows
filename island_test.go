@@ -909,6 +909,11 @@ func TestTranslations(t *testing.T) {
 			t.Error("brak", s.name)
 		}
 	}
+	for _, f := range append(append([]feature{}, whatsNew...), tips...) { // ekran powitalny
+		if pl[f.title] == "" || pl[f.desc] == "" {
+			t.Error("brak", f.title, f.desc)
+		}
+	}
 	for e, p := range pl {
 		if strings.Count(e, "%") != strings.Count(p, "%") {
 			t.Error("pola", e)

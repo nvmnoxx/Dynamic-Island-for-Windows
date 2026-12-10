@@ -256,20 +256,22 @@ var setTabs = []struct {
 }{{"General", tabGeneral}, {"Display", 0}, {"Appearance", 1}, {"Discord", 2}, {"Updates", tabUpdates}}
 
 func (is *island) tabs(c *canvas) {
-	c.rect(18, 14, pageW-36, 32, 16, white, .08)
+	const bw = pageW - 36 - 38 // zakładki; po prawej przycisk okna ustawień
+	c.rect(18, 14, bw, 32, 16, white, .08)
+	is.round(c, pageW-34, 30, 16, "window", 16, white, white, .08, "swopen", 0)
 	// szerokość według napisu, żeby zmieściło się pięć zakładek
 	tw := make([]float32, len(setTabs))
 	sum := float32(0)
 	for k, t := range setTabs {
-		tw[k] = measure(tr(t.name), 12.5, semi)
+		tw[k] = measure(tr(t.name), 12, semi)
 		sum += tw[k]
 	}
-	pad := (pageW - 36 - sum) / float32(len(setTabs))
+	pad := (bw - sum) / float32(len(setTabs))
 	x := float32(18)
 	for k, t := range setTabs {
 		w := tw[k] + pad
 		if pad < 8 {
-			w = float32(pageW-36) / float32(len(setTabs))
+			w = float32(bw) / float32(len(setTabs))
 		}
 		hot := is.zone(x, 14, w, 32, "stab", t.id)
 		al := float32(.6)
@@ -279,7 +281,7 @@ func (is *island) tabs(c *canvas) {
 		} else if hot {
 			al = .85
 		}
-		c.text(x+w/2, 34.4, ellipsis(tr(t.name), 12.5, semi, w-6), 12.5, semi, .5, white, al)
+		c.text(x+w/2, 34.4, ellipsis(tr(t.name), 12, semi, w-6), 12, semi, .5, white, al)
 		if t.id == tabUpdates && is.upd.state == "new" && is.setTab != t.id { // czeka nowa wersja
 			c.circle(x+w/2+min(tw[k], w-6)/2+4, 24, 3, orange, 1)
 		}

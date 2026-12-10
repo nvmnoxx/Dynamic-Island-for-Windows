@@ -684,15 +684,15 @@ func (is *island) updateReady() {
 	is.p.Save()
 }
 
-// noteVersion: pierwsze uruchomienie nowej wersji dostaje krótką wiadomość.
+// noteVersion: pierwsze uruchomienie nowej wersji (albo nowa instalacja) pokazuje ekran powitalny z nowościami.
 func (is *island) noteVersion() {
 	v := is.cfg.LastVer
 	if v == appVersion {
 		return
 	}
-	if v != "" && newer(appVersion, v) {
-		is.addNotif(&notif{ID: -6, Own: true, Glyph: "check", AppName: appName, At: is.now,
-			Title: fmt.Sprintf(tr("Updated to version %s"), appVersion), Body: tr("All your settings are kept.")}, true)
+	if v == "" || newer(appVersion, v) {
+		is.prevVer = v
+		is.p.Window("welcome")
 	}
 	is.cfg.LastVer = appVersion
 	is.p.Save()

@@ -47,6 +47,8 @@ func (n *nop) Call(action string)                    { n.log = append(n.log, "ca
 func (n *nop) CheckUpdate()                          { n.log = append(n.log, "upd:check") }
 func (n *nop) InstallUpdate(r *ghRelease, user bool) { n.log = append(n.log, "upd:get:"+r.Ver) }
 func (n *nop) Restart()                              { n.log = append(n.log, "restart") }
+func (n *nop) Window(name string)                    { n.log = append(n.log, "win:"+name) }
+func (n *nop) Quit()                                 { n.log = append(n.log, "quit") }
 
 func previewFonts() {
 	fonts = &fontSet{cache: map[glyphKey]*sprite{}, picked: map[rune]*ttf{}}
@@ -570,7 +572,6 @@ func main() {
 			is.click("bupdate", 0)
 			is.upd.pct = .62
 		},
-		"7a_updated": func(is *island) { is.cfg.LastVer = "1.0"; is.noteVersion() },
 		"7c_updready": func(is *island) {
 			is.setTab = tabUpdates
 			is.upd.state, is.upd.rel, is.upd.restartAt = "restart", sampleRelease(), is.now+1e9
@@ -613,6 +614,50 @@ func main() {
 	}
 	dir := os.Args[1]
 	os.MkdirAll(dir, 0o755)
+	// osobne okna: ustawienia i powitanie
+	sec := func(n int, f func(is *island, sw *setWin)) func(is *island) panel {
+		return func(is *island) panel {
+			sw := newSetWin(is)
+			sw.sec = n
+			if f != nil {
+				f(is, sw)
+			}
+			return sw
+		}
+	}
+	wins := map[string]func(is *island) panel{
+		"s1_settings": sec(secGeneral, nil),
+		"s2_setlook":  sec(secLook, nil),
+		"s3_setpages": sec(secPages, nil),
+		"s4_setmusic": sec(secMusic, func(is *island, sw *setWin) { is.cfg.Lyrics = true }),
+		"s5_setnotif": sec(secNotif, func(is *island, sw *setWin) { is.cfg.Muted = []mutedApp{{"a", "Discord"}, {"b", "Outlook"}} }),
+		"s6_setwater": sec(secWater, func(is *island, sw *setWin) { sampleWater(is) }),
+		"s7_setweather": sec(secWeather, func(is *island, sw *setWin) {
+			is.cfg.Weather = weatherCfg{City: "Kraków", Region: "Lesser Poland, Poland", Lat: 50.06, Lon: 19.94}
+			sw.city.insert("Krak")
+			sw.focus = &sw.city
+			is.cities = []city{{"Kraków", "Lesser Poland, Poland", 50.06, 19.94}, {"Krakow", "Wisconsin, United States", 44.76, -88.27}}
+		}),
+		"s8_setdiscord": sec(secDiscord, func(is *island, sw *setWin) { is.dc.state, is.dc.info = "on", "tester" }),
+		"s9_setupdates": sec(secUpdates, func(is *island, sw *setWin) { is.cfg.NoUpdCheck = true; is.updateResult(sampleRelease(), nil) }),
+		"sa_setabout":   sec(secAbout, nil),
+		"sb_setsearch": sec(secGeneral, func(is *island, sw *setWin) {
+			sw.q.insert(map[bool]string{true: "dzwiek", false: "sound"}[defaultLang == "pl"])
+			sw.focus = &sw.q
+		}),
+		"sc_setlight":  sec(secLook, func(is *island, sw *setWin) { is.cfg.Look.Bg = "F2F2F7" }),
+		"sd_setthemed": sec(secGeneral, func(is *island, sw *setWin) { is.cfg.Look.Accent = "BF5AF2"; is.cfg.Look.Bg = "2B1B3D" }),
+		"se_setnone":   sec(secGeneral, func(is *island, sw *setWin) { sw.q.insert("qqqq") }),
+		"sf_sethover":  sec(secGeneral, func(is *island, sw *setWin) { sw.mouse(swSide+80, 290, true) }),
+		"w1_welcome":   func(is *island) panel { is.prevVer = "1.3"; return newWelcome(is) },
+		"w2_welcome":   func(is *island) panel { w := newWelcome(is); w.page = 1; return w },
+		"w3_welcome":   func(is *island) panel { is.prevVer = ""; return newWelcome(is) },
+	}
+	for n, f := range wins {
+		is := mk(func(*island) {})
+		p := f(is)
+		savePNG(dir+"/"+n+".png", panelImage(p, s))
+	}
 	for n, f := range set {
 		is := mk(f)
 		c, x, y := frame(is, s)
@@ -740,4 +785,18 @@ func blurDesk(m *image.RGBA, x, y, w, h int, sigma float32) *backdrop {
 	f := blurCell(sigma)
 	p, cw, ch := shrink(b, w*4, w, h, f)
 	return &backdrop{x, y, f, cw, ch, blurCells(p, cw, ch, sigma/float32(f))}
+}
+
+// panelImage rysuje osobne okno (bez paska tytułu) w domyślnym rozmiarze.
+func panelImage(p panel, s float32) *image.RGBA {
+	w, h, _, _ := p.size()
+	c := &canvas{w: int(w * s), h: int(h * s), s: s, alpha: 1}
+	c.pix, c.mask = make([]byte, c.w*c.h*4), bytes.Repeat([]byte{255}, c.w*c.h)
+	p.draw(c) // pierwsza klatka ustala strefy (najechanie)
+	p.draw(c)
+	m := image.NewRGBA(image.Rect(0, 0, c.w, c.h))
+	for i := 0; i < len(c.pix); i += 4 {
+		m.Pix[i], m.Pix[i+1], m.Pix[i+2], m.Pix[i+3] = c.pix[i+2], c.pix[i+1], c.pix[i], 255
+	}
+	return m
 }
