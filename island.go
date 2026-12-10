@@ -267,12 +267,9 @@ type island struct {
 	nt                         spring // przejście z wyspy w wycięcie (x100)
 	focused                    bool
 	autoOn                     bool
-	navA                       spring    // widoczność kropek stron (x100)
-	navHot                     bool      // kursor nad paskiem kropek
-	sideA                      [2]spring // strzałki na lewym i prawym boku (x100)
-	dragSide                   int       // ciągnięty bok wyspy: -1 lewy, 1 prawy
-	wheelAt                    int64     // ostatnia zmiana strony kółkiem
-	sideX0                     float32   // gdzie złapano bok
+	navA                       spring // widoczność kropek stron (x100)
+	navHot                     bool   // kursor nad paskiem kropek
+	wheelAt                    int64  // ostatnia zmiana strony kółkiem
 
 	ring      string // "", "timer", "alarm"
 	ringAlarm int
@@ -331,7 +328,13 @@ func newIsland(p platform, cfg config) *island {
 
 func (is *island) mediaActive() bool {
 	m := is.media
-	return m != nil && is.mediaSeen && (m.Playing || is.now-is.mediaPausedAt < 20000)
+	if m == nil {
+		return false
+	}
+	if _, ok := is.lyricNow(); ok { // napisy: mała wyspa z tekstem jest cały czas widoczna
+		return true
+	}
+	return is.mediaSeen && (m.Playing || is.now-is.mediaPausedAt < 20000)
 }
 
 func (is *island) activities() (a, b int) {
@@ -379,7 +382,8 @@ func (is *island) pick() viewKey {
 	}
 	a, _ := is.activities()
 	near := is.hover || (is.leftAt > 0 && is.now-is.leftAt < 350)
-	if a != actNone && (is.cfg.Vis != visHidden || near || is.now < is.volUntil || is.now < is.peekUntil) {
+	_, lyr := is.lyricNow()
+	if a != actNone && (is.cfg.Vis != visHidden || near || is.now < is.volUntil || is.now < is.peekUntil || a == actMedia && lyr) {
 		return viewKey{vCompact, int64(a)}
 	}
 	if near || is.cfg.Vis == visAlways || (is.cfg.Vis == visAuto && !is.maximized && !is.fullscreen) {
@@ -427,6 +431,13 @@ func (is *island) baseSize(k viewKey) (w, h, y, r float32) {
 			if is.now < is.volUntil {
 				return 230, 38, y, 19
 			}
+			if t, ok := is.lyricNow(); ok { // szerokość według bieżącej linijki tekstu
+				w = min(max(measure(t, 13.5, bold)+70, 190), 470)
+				if big {
+					return w, 38, y, 19
+				}
+				return w, 34, y, 17
+			}
 			if big || is.now < is.peekUntil {
 				w = measure(is.mediaLine(), 13, semi) + 96
 				return min(max(w, 220), 360), 38, y, 19
@@ -443,7 +454,7 @@ func (is *island) baseSize(k viewKey) (w, h, y, r float32) {
 		}
 		return w, 34, y, 17
 	case vPage:
-		return is.pageWidth(int(k.sub)) + 2*gut, is.fullH(int(k.sub)), y, 34
+		return is.pageWidth(int(k.sub)), is.fullH(int(k.sub)), y, 34
 	case vBanner:
 		return pageW, is.bannerH(is.banner), y, 32
 	case vRing:
@@ -627,7 +638,7 @@ func (is *island) tick(t time.Time, dt float32) {
 
 // wait zwraca, ile ms można odczekać do następnej klatki (0 = pełna płynność).
 func (is *island) wait() int {
-	for _, s := range []*spring{&is.w, &is.h, &is.y, &is.r, &is.bub, &is.peek, &is.glow, &is.volMix, &is.zoom, &is.pos, &is.nt, &is.rul, &is.laps, &is.lyr.y, &is.navA, &is.sideA[0], &is.sideA[1]} {
+	for _, s := range []*spring{&is.w, &is.h, &is.y, &is.r, &is.bub, &is.peek, &is.glow, &is.volMix, &is.zoom, &is.pos, &is.nt, &is.rul, &is.laps, &is.lyr.y, &is.navA} {
 		if !s.still() {
 			return 0
 		}
@@ -1103,9 +1114,6 @@ func (is *island) mouse(x, y float32) {
 }
 
 func (is *island) drag() {
-	if is.dragSide != 0 {
-		return // przesunięcie liczy swipe() z położenia kursora
-	}
 	if is.dragRul {
 		is.dragRuler()
 		return
@@ -1160,9 +1168,6 @@ func (is *island) press() {
 			is.dragging, is.dragRul, is.rulMoved, is.dragSl = true, true, false, 0
 			is.rulX, is.rulFrom = is.mx, float32(is.cfg.Timer.Set)/60
 		}
-		if z.id == "side" { // złapany bok wyspy: puszczony w miejscu działa jak strzałka
-			is.dragging, is.dragSide, is.sideX0, is.dragSl = true, z.arg, is.mx, 0
-		}
 		if z.id == "seek" || z.id == "vol" || z.id == "slider" {
 			is.dragging, is.dragVol, is.dragSl = true, z.id == "vol", 0
 			if z.id == "slider" {
@@ -1176,18 +1181,6 @@ func (is *island) press() {
 func (is *island) release() {
 	if is.dragging {
 		is.dragging, is.down = false, ""
-		if d := is.dragSide; d != 0 {
-			is.dragSide = 0
-			switch dx := is.mx - is.sideX0; {
-			case dx < -36: // w lewo: następna strona
-				is.navStep(1)
-			case dx > 36:
-				is.navStep(-1)
-			case abs(dx) < 8:
-				is.navStep(d)
-			}
-			return
-		}
 		if is.dragRul {
 			is.dragRul = false
 			is.dropRuler()
@@ -1558,6 +1551,9 @@ func (is *island) click(id string, arg int) {
 		is.p.Save()
 	case "blur":
 		is.setBlur(!is.cfg.Look.BlurOn)
+	case "navstyle": // na dole ikony albo kropki stron
+		is.cfg.Look.Dots = arg == 1
+		is.p.Save()
 	case "lookreset":
 		is.cfg.Look = defaultLook()
 		is.stay = now + 3000
@@ -1854,6 +1850,9 @@ func (is *island) volume(v float32, seq int) {
 func (is *island) say(s string) { is.hint, is.hintTill = s, is.now+3500 }
 
 func (is *island) bumpAlarm(i int, hour bool, d int) {
+	if i < 0 || i >= len(is.cfg.Alarms) { // kliknięcie z poprzedniej klatki, a alarmu już nie ma
+		return
+	}
 	a := &is.cfg.Alarms[i]
 	if hour {
 		a.H = wrapInt(a.H+d, 24)
@@ -1962,33 +1961,15 @@ func (is *island) setChat(id int64) {
 	}
 }
 
-// tickNav: kropki stron pokazują się po najechaniu na dolny pasek, a strzałka boku, gdy kursor
-// zbliży się do lewej albo prawej krawędzi rozwiniętej wyspy.
+// tickNav: kropki stron wysuwają się po najechaniu na dół wyspy (przy ikonach to bez znaczenia).
 func (is *island) tickNav(dt float32) {
 	page := is.key.kind == vPage && is.hover
 	if !page {
 		is.navHot = false
 	}
 	is.navA.to = 0
-	if page && is.navHot && !is.dragging {
+	if page && is.navHot && !is.dragging && is.cfg.Look.Dots {
 		is.navA.to = 100
-	}
-	near := [2]bool{}
-	if page && (!is.dragging || is.dragSide != 0) {
-		p := is.cfg.Page
-		x, y := is.mx-is.pageLeft(), is.my-is.y.v
-		W, end := is.pageSpan(p), is.bodyY(p)+is.pageH(p)-50
-		if y > is.hdr() && y < end || is.dragSide != 0 {
-			near[0] = x < 28 && is.canStep(-1) || is.dragSide < 0
-			near[1] = x > W-28 && is.canStep(1) || is.dragSide > 0
-		}
-	}
-	for k := range near {
-		is.sideA[k].to = 0
-		if near[k] {
-			is.sideA[k].to = 100
-		}
-		is.sideA[k].step(dt, 400, 40)
 	}
 	is.navA.step(dt, 400, 40)
 }

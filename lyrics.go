@@ -20,8 +20,8 @@ import (
 
 const (
 	lyrW      = 280 // szerokość kolumny z tekstem
-	lyrTop    = 4   // górna i dolna krawędź kolumny w układzie strony muzyki
-	lyrBottom = 158
+	lyrTop    = 14  // górna i dolna krawędź kolumny w układzie strony muzyki: środek na wysokości
+	lyrBottom = 164 // środka okładki i sterowania (89)
 	lyrX      = pageW + 18
 	lyrTextW  = lyrW - 18 - 28
 	lyrSize   = 15  // wielkość liter
@@ -64,6 +64,8 @@ type lyricsState struct {
 	cache  map[string]*lyricsResult // nil = tekstu nie ma
 	y      spring                   // przewinięcie kolumny (px)
 	snap   bool                     // nowy tekst: ustaw kolumnę od razu, bez przewijania
+	line   string                   // linijka na zwiniętej wyspie i od kiedy ją widać
+	lineAt int64
 }
 
 // lyricsShown: strona muzyki ma kolumnę z napisami.
@@ -76,10 +78,11 @@ func lyricsKey(m *media) string {
 	return strings.TrimSpace(m.Title) + "\x00" + strings.TrimSpace(m.Artist)
 }
 
-// tickLyrics pyta o tekst, gdy na stronie muzyki z napisami zmienił się utwór.
+// tickLyrics pyta o tekst, gdy przy włączonych napisach zmienił się utwór. Tekst jest potrzebny
+// i na stronie muzyki, i na zwiniętej wyspie, która przy napisach pokazuje bieżącą linijkę.
 func (is *island) tickLyrics() {
 	l := &is.lyr
-	if !is.lyricsShown() || is.key != (viewKey{vPage, pgMedia}) {
+	if !is.lyricsShown() {
 		return
 	}
 	k := lyricsKey(is.media)
@@ -152,7 +155,7 @@ func (is *island) lyricsWrap() [][]string {
 	if l.wrap == nil && l.res != nil {
 		l.wrap = make([][]string, len(l.res.Lines))
 		for i, ln := range l.res.Lines {
-			l.wrap[i] = wrap(ln.Text, lyrSize, semi, lyrTextW, 4)
+			l.wrap[i] = wrap(ln.Text, lyrSize, bold, lyrTextW, 4)
 			if len(l.wrap[i]) == 0 {
 				l.wrap[i] = []string{""}
 			}
@@ -189,8 +192,25 @@ func (is *island) lyricsTarget() float32 {
 	return tops[cur] + float32(len(w[cur]))*lyrLineH/2 - colH*.42
 }
 
+// lyricNow: bieżąca linijka tekstu z czasami dla zwiniętej wyspy. ok = false przed pierwszą linijką
+// i gdy nie ma tekstu z czasami: wtedy zwinięta wyspa wygląda tak jak bez napisów.
+func (is *island) lyricNow() (string, bool) {
+	l, m := &is.lyr, is.media
+	if !is.cfg.Lyrics || m == nil || l.state != "ok" || l.res == nil || !l.res.Synced || l.key != lyricsKey(m) || m.Dur <= 0 || m.NoTime {
+		return "", false
+	}
+	i := lyricsCur(l.res.Lines, m.pos(is.now))
+	if i < 0 {
+		return "", false
+	}
+	return l.res.Lines[i].Text, true
+}
+
 func (is *island) stepLyrics(dt float32) {
 	l := &is.lyr
+	if t, ok := is.lyricNow(); ok && t != l.line { // nowa linijka na zwiniętej wyspie wjeżdża łagodnie
+		l.line, l.lineAt = t, is.now
+	}
 	if !is.lyricsShown() || is.key != (viewKey{vPage, pgMedia}) {
 		return
 	}
@@ -204,7 +224,7 @@ func (is *island) stepLyrics(dt float32) {
 // drawLyrics rysuje kolumnę z tekstem po prawej stronie strony muzyki.
 func (is *island) drawLyrics(c *canvas) {
 	l, m := &is.lyr, is.media
-	c.rect(pageW, lyrTop+6, 1, lyrBottom-lyrTop-10, 0, white, .2) // delikatna kreska między muzyką a tekstem
+	c.rect(pageW, 30, 1, 118, 0, white, .2) // delikatna kreska między muzyką a tekstem, na środku wysokości
 	cx, cy := float32(pageW+lyrW/2-5), float32(lyrTop+lyrBottom)/2
 	msg := ""
 	switch {
@@ -253,7 +273,7 @@ func (is *island) drawLyrics(c *canvas) {
 				// wiersze przy brzegach kolumny gasną, żeby tekst nie urywał się ostro
 				f := clamp01((b-lyrTop-4)/22) * clamp01((lyrBottom-b+2)/22)
 				if f > 0 {
-					c.text(lyrX, b, s, lyrSize, semi, 0, white, al*f)
+					c.text(lyrX, b, s, lyrSize, bold, 0, white, al*f)
 				}
 			}
 		}

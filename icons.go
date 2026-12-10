@@ -92,6 +92,11 @@ var icons = map[string]*icon{
 	"island": {fills: [][]pt{cat(arc(8, 14.5, 4, 90, 270), arc(16, 14.5, 4, -90, 90))}, strokes: [][]pt{ln(1.5, 5.5, 22.5, 5.5)}, sw: 1.6},
 	"notch": {fills: [][]pt{cat(arc(2, 8, 2.5, -90, 0), arc(8, 14.5, 3.5, 180, 90), arc(16, 14.5, 3.5, 90, 0), arc(22, 8, 2.5, 180, 270))},
 		strokes: [][]pt{ln(1.5, 5.5, 22.5, 5.5)}, sw: 1.6},
+	// pasek stron: ikony (trzy małe kwadraty) albo kreska i kropki
+	"navi": {strokes: [][]pt{cat(arc(4.5, 10, 1.5, 180, 270), arc(7.5, 10, 1.5, 270, 360), arc(7.5, 14, 1.5, 0, 90), arc(4.5, 14, 1.5, 90, 180), ln(3, 10)),
+		cat(arc(10.5, 10, 1.5, 180, 270), arc(13.5, 10, 1.5, 270, 360), arc(13.5, 14, 1.5, 0, 90), arc(10.5, 14, 1.5, 90, 180), ln(9, 10)),
+		cat(arc(16.5, 10, 1.5, 180, 270), arc(19.5, 10, 1.5, 270, 360), arc(19.5, 14, 1.5, 0, 90), arc(16.5, 14, 1.5, 90, 180), ln(15, 10))}, sw: 1.5},
+	"navd": {fills: [][]pt{cat(arc(4.5, 12, 1.8, 90, 270), arc(10.5, 12, 1.8, -90, 90)), arc(15.5, 12, 1.8, 0, 360), arc(20.5, 12, 1.8, 0, 360)}},
 	// błyskawica: ładowanie baterii
 	"bolt": {fills: [][]pt{ln(13.8, 2.5, 5.5, 13.6, 11.2, 13.6, 10.2, 21.5, 18.5, 10.2, 12.8, 10.2, 13.8, 2.5)}},
 	// dymek z wierszami tekstu: napisy do muzyki

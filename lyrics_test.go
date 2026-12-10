@@ -112,12 +112,12 @@ func TestLyricsOnIsland(t *testing.T) {
 	is.setMedia(m)
 	is.openPage(pgMedia)
 	at = run(is, at, 1)
-	if logCount(p, "lyrics:Sample Track") != 0 || is.w.v != pageW+2*gut {
+	if logCount(p, "lyrics:Sample Track") != 0 || is.w.v != pageW {
 		t.Fatal("napisy wyłączone: bez zapytań i bez kolumny", p.log)
 	}
 	at = hit(t, is, at, "lyrics", 0)
 	at = run(is, at, 1)
-	if !is.cfg.Lyrics || is.w.v < pageW+lyrW+2*gut-1 || logCount(p, "lyrics:Sample Track") != 1 || is.lyr.state != "load" {
+	if !is.cfg.Lyrics || is.w.v < pageW+lyrW-1 || logCount(p, "lyrics:Sample Track") != 1 || is.lyr.state != "load" {
 		t.Fatal("włączone napisy", is.cfg.Lyrics, is.w.v, p.log, is.lyr.state)
 	}
 	is.lyricsResult("inny utwór", nil, nil) // spóźniona odpowiedź o poprzedni utwór
@@ -196,7 +196,7 @@ func TestLyricsOnIsland(t *testing.T) {
 	// wyłączenie: strona wraca do zwykłej szerokości
 	at = hit(t, is, at, "lyrics", 0)
 	run(is, at, 1.5)
-	if is.cfg.Lyrics || is.w.v != pageW+2*gut {
+	if is.cfg.Lyrics || is.w.v != pageW {
 		t.Fatal("wyłączone napisy", is.w.v)
 	}
 }
@@ -204,6 +204,7 @@ func TestLyricsOnIsland(t *testing.T) {
 // Pasek z kropkami stron wysuwa się dopiero po najechaniu na dół wyspy, a schowany nie zajmuje miejsca.
 func TestNavDots(t *testing.T) {
 	is, _ := mk()
+	is.cfg.Look.Dots = true
 	at := run(is, base, .5)
 	is.mouse(0, 20)
 	is.openPage(pgTimer)
@@ -275,74 +276,82 @@ func TestWheelPages(t *testing.T) {
 	}
 }
 
-// Boki wyspy: strzałka po najechaniu, kliknięcie przechodzi o stronę, przeciągnięcie przewija jak na telefonie.
-func TestSideArrows(t *testing.T) {
-	is, _ := mk()
+// Na dole domyślnie ikony stron, zawsze widoczne; w ustawieniach wyglądu można je zamienić na kropki.
+func TestNavIcons(t *testing.T) {
+	is, p := mk()
 	at := run(is, base, .5)
 	is.mouse(0, 20)
-	nav := is.navPages()
-	is.openPage(nav[0])
+	is.openPage(pgTimer)
 	at = run(is, at, 1)
 	frame(is, 1.5)
-	sides := func() (l, r *zone) {
-		frame(is, 1.5)
-		for i := range is.zones {
-			if z := is.zones[i]; z.id == "side" {
-				if z.arg < 0 {
-					l = &z
-				} else {
-					r = &z
-				}
-			}
+	n := 0
+	for _, z := range is.zones {
+		if z.id == "nav" {
+			n++
 		}
-		return
 	}
-	if l, r := sides(); l != nil || r == nil {
-		t.Fatal("pierwsza strona: tylko strzałka w prawo", l, r)
+	if is.cfg.Look.Dots || n != len(is.navPages()) || is.h.v != is.fullH(pgTimer) {
+		t.Fatal("ikony stron bez najechania", n)
 	}
-	_, r := sides()
-	is.mouse(r.x+r.w/2, r.y+r.h/2)
-	at = run(is, at, .4)
-	if is.sideA[1].v < 99 || is.sideA[0].v != 0 {
-		t.Fatal("strzałka po najechaniu na prawy bok", is.sideA[0].v, is.sideA[1].v)
+	at = hit(t, is, at, "nav", pgStop)
+	if is.cfg.Page != pgStop {
+		t.Fatal("kliknięta ikona", is.cfg.Page)
 	}
-	at = hit(t, is, at, "side", 1)
-	if is.cfg.Page != nav[1] {
-		t.Fatal("kliknięta strzałka", is.cfg.Page)
-	}
-	drag := func(arg int, dx float32) {
-		t.Helper()
-		l, r := sides()
-		z := r
-		if arg < 0 {
-			z = l
-		}
-		is.mouse(z.x+z.w/2, z.y+z.h/2)
-		frame(is, 1.5)
-		is.press()
-		is.mouse(z.x+z.w/2+dx/2, z.y+z.h/2)
-		at = run(is, at, .1)
-		frame(is, 1.5)
-		is.mouse(z.x+z.w/2+dx, z.y+z.h/2)
-		is.release()
-		at = run(is, at, .6)
-	}
-	drag(1, -80) // za prawy bok w lewo: następna strona
-	if is.cfg.Page != nav[2] {
-		t.Fatal("przeciągnięcie w lewo", is.cfg.Page)
-	}
-	drag(-1, 80) // za lewy bok w prawo: poprzednia
-	if is.cfg.Page != nav[1] {
-		t.Fatal("przeciągnięcie w prawo", is.cfg.Page)
-	}
-	drag(1, -20) // za krótko: zostaje
-	if is.cfg.Page != nav[1] || is.dragSide != 0 || is.dragging {
-		t.Fatal("krótkie przeciągnięcie", is.cfg.Page)
-	}
+	is.setTab = 1
 	is.openPage(pgSettings)
+	at = run(is, at, .8)
+	at = hit(t, is, at, "navstyle", 1)
+	if !is.cfg.Look.Dots {
+		t.Fatal("kropki w ustawieniach wyglądu")
+	}
+	at = hit(t, is, at, "lookreset", 0)
+	if is.cfg.Look.Dots || p == nil {
+		t.Fatal("przywrócenie domyślnego wyglądu: ikony")
+	}
+	_ = at
+}
+
+// Przy włączonych napisach mała wyspa jest cały czas widoczna i pokazuje bieżącą linijkę zamiast tytułu.
+func TestLyricsCompact(t *testing.T) {
+	is, p := mk()
+	is.cfg.Vis = visHidden // bez napisów mała wyspa chowa się całkiem
+	at := run(is, base, .5)
+	m := sampleMedia()
+	m.PosAt, m.Playing = is.now, false
+	is.setMedia(m)
 	at = run(is, at, 1)
-	if l, r := sides(); l == nil || r != nil {
-		t.Fatal("ostatnia strona: tylko strzałka w lewo")
+	if is.key.kind != vHidden {
+		t.Fatal("bez napisów schowana", is.key)
+	}
+	is.cfg.Lyrics = true
+	at = run(is, at, 1)
+	if logCount(p, "lyrics:Sample Track") != 1 {
+		t.Fatal("tekst potrzebny też dla małej wyspy", p.log)
+	}
+	is.lyricsResult(lyricsKey(m), sampleLyrics(), nil)
+	at = run(is, at, 1)
+	line, ok := is.lyricNow()
+	if !ok || line != sampleLyrics().Lines[5].Text || is.key != (viewKey{vCompact, actMedia}) {
+		t.Fatal("mała wyspa z bieżącą linijką", line, ok, is.key)
+	}
+	if want := min(max(measure(line, 13.5, bold)+70, 190), 470); abs(is.w.v-want) > .5 {
+		t.Fatal("szerokość według linijki", is.w.v, want)
+	}
+	frame(is, 1.5)
+	is.media.Pos, is.media.PosAt = 91000, is.now // następna linijka
+	at = run(is, at, 1)
+	if l, _ := is.lyricNow(); l != sampleLyrics().Lines[6].Text || is.lyr.line != l {
+		t.Fatal("następna linijka", l)
+	}
+	is.media.Pos = 10000 // przed pierwszą linijką: jak bez napisów (okładka i tytuł)
+	if _, ok := is.lyricNow(); ok {
+		t.Fatal("przed pierwszą linijką")
+	}
+	is.media.Pos = 91000
+	is.cfg.Lyrics = false // wyłączone napisy: wszystko jak wcześniej
+	run(is, at, 1)
+	if _, ok := is.lyricNow(); ok || is.key.kind != vHidden {
+		t.Fatal("po wyłączeniu napisów", is.key)
 	}
 }
 

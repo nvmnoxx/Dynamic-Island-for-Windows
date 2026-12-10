@@ -104,9 +104,10 @@ var pl = map[string]string{
 	"Looking for lyrics…": "Szukam tekstu piosenki…", "No lyrics for this song": "Brak tekstu tej piosenki",
 	"Couldn't load lyrics. Check your internet connection.": "Nie udało się pobrać tekstu. Sprawdź połączenie z internetem.",
 	"Instrumental, no lyrics":                               "Utwór instrumentalny, bez tekstu",
-	"Show the clock":                                        "Pokazuj zegar",
-	msgAdmin:                                                "Folder programu wymaga zgody administratora. Kliknij Spróbuj ponownie i zezwól.",
-	msgBlock:                                                "Antywirus zablokował nową wersję. Pobierz ją z GitHuba.",
+	"Navigation":                                            "Nawigacja", "Icons": "Ikony", "Dots": "Kropki",
+	"Show the clock": "Pokazuj zegar",
+	msgAdmin:         "Folder programu wymaga zgody administratora. Kliknij Spróbuj ponownie i zezwól.",
+	msgBlock:         "Antywirus zablokował nową wersję. Pobierz ją z GitHuba.",
 	// menu i start
 	"Settings": "Ustawienia", "Receive notifications": "Odbieraj powiadomienia", "Notification access…": "Zgoda na powiadomienia…", "Open log folder": "Folder z dziennikiem błędów", "Quit ": "Zamknij ",
 	" is running": " działa", "Click the island to expand it. Right-click to open the menu.": "Kliknij wyspę, żeby ją rozwinąć. Prawy przycisk myszy otwiera menu.",
