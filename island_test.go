@@ -21,9 +21,43 @@ func mk() (*island, *nop) {
 	return is, p
 }
 
+// openNav najeżdża na dół rozwiniętej wyspy, żeby wysunął się pasek z kropkami stron.
+func openNav(t *testing.T, is *island, at time.Time) time.Time {
+	t.Helper()
+	frame(is, 1.5)
+	for _, z := range is.zones {
+		if z.id == "navbar" {
+			is.mouse(z.x+4, z.y+z.h-4)
+			frame(is, 1.5)
+			at = run(is, at, .5)
+			frame(is, 1.5)
+			return at
+		}
+	}
+	t.Fatal("brak dołu wyspy")
+	return at
+}
+
+// over stawia kursor nad strefą (np. przed kręceniem kółkiem).
+func over(t *testing.T, is *island, id string, arg int) {
+	t.Helper()
+	frame(is, 1.5)
+	for i := len(is.zones) - 1; i >= 0; i-- {
+		if z := is.zones[i]; z.id == id && z.arg == arg {
+			is.mouse(z.x+z.w/2, z.y+z.h/2)
+			frame(is, 1.5)
+			return
+		}
+	}
+	t.Fatalf("brak strefy %s/%d", id, arg)
+}
+
 // hit klika strefę po jej prawdziwych współrzędnych, jak użytkownik.
 func hit(t *testing.T, is *island, at time.Time, id string, arg int) time.Time {
 	t.Helper()
+	if id == "nav" { // kropki stron widać dopiero po najechaniu na dół wyspy
+		at = openNav(t, is, at)
+	}
 	frame(is, 1.5)
 	for i := len(is.zones) - 1; i >= 0; i-- {
 		z := is.zones[i]
@@ -52,6 +86,7 @@ func TestTimerFlow(t *testing.T) {
 	if is.key != (viewKey{vPage, pgTimer}) {
 		t.Fatal(is.key)
 	}
+	over(t, is, "truler", 0)
 	is.wheel(-4)
 	if is.cfg.Timer.Set != 60 {
 		t.Fatal(is.cfg.Timer.Set)
@@ -149,6 +184,7 @@ func TestAlarm(t *testing.T) {
 		at = hit(t, is, at, "anew", 0)
 		at = hit(t, is, at, "adone", 0)
 	}
+	over(t, is, "aedit", 0)
 	is.wheel(-99)
 	at = run(is, at, .1)
 	hit(t, is, at, "aedit", maxAlarms-1)
@@ -187,6 +223,7 @@ func TestNotifs(t *testing.T) {
 	if is.key != (viewKey{vPage, pgNotif}) || is.unseen() != 0 {
 		t.Fatal(is.key, is.unseen())
 	}
+	over(t, is, "nopen", 0)
 	is.wheel(-2)
 	at = hit(t, is, at, "ndel", 3)
 	if len(is.notifs) != 5 {
@@ -507,7 +544,7 @@ func TestVolumeWheel(t *testing.T) {
 			at = run(is, at, 2)
 		}
 	}
-	is.mouse(0, 60)
+	over(t, is, "tlarea", 0) // głośność zmienia kółko tylko nad osią czasu
 	is.wheel(2)
 	at = run(is, at, .3)
 	frame(is, 1.5)
@@ -968,10 +1005,13 @@ func TestLapsScroll(t *testing.T) {
 		at = hit(t, is, at, "slap", 0)
 		at = run(is, at, 1)
 	}
+	over(t, is, "laps", 0)
 	is.wheel(-1)
-	if is.lapAt != 0 {
-		t.Fatal("trzy flagi się mieszczą, nie ma czego przesuwać")
+	if is.lapAt != 0 || is.cfg.Page == pgStop {
+		t.Fatal("trzy flagi się mieszczą: kółko zmienia stronę", is.lapAt, is.cfg.Page)
 	}
+	is.openPage(pgStop)
+	at = run(is, at, .6)
 	for i := 0; i < 9; i++ {
 		at = hit(t, is, at, "slap", 0)
 		at = run(is, at, .4)
@@ -980,6 +1020,7 @@ func TestLapsScroll(t *testing.T) {
 	if len(is.cfg.Stop.Laps) != 12 || is.laps.v != 0 {
 		t.Fatal(len(is.cfg.Stop.Laps), is.laps.v)
 	}
+	over(t, is, "laps", 0)
 	is.wheel(-2)
 	at = run(is, at, 1)
 	if is.lapAt != 2 || abs(is.laps.v-2*is.lapStep()) > .1 {
@@ -999,6 +1040,7 @@ func TestLapsScroll(t *testing.T) {
 	if is.lapAt != 0 || is.laps.v != 0 {
 		t.Fatal("nowa flaga", is.lapAt, is.laps.v)
 	}
+	over(t, is, "laps", 0)
 	is.wheel(-3)
 	at = hit(t, is, at, "stoggle", 0)
 	hit(t, is, at, "sreset", 0)

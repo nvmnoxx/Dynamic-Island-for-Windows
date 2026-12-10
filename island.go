@@ -271,6 +271,7 @@ type island struct {
 	navHot                     bool      // kursor nad paskiem kropek
 	sideA                      [2]spring // strzałki na lewym i prawym boku (x100)
 	dragSide                   int       // ciągnięty bok wyspy: -1 lewy, 1 prawy
+	wheelAt                    int64     // ostatnia zmiana strony kółkiem
 	sideX0                     float32   // gdzie złapano bok
 
 	ring      string // "", "timer", "alarm"
@@ -442,7 +443,7 @@ func (is *island) baseSize(k viewKey) (w, h, y, r float32) {
 		}
 		return w, 34, y, 17
 	case vPage:
-		return is.pageWidth(int(k.sub)), is.fullH(int(k.sub)), y, 34
+		return is.pageWidth(int(k.sub)) + 2*gut, is.fullH(int(k.sub)), y, 34
 	case vBanner:
 		return pageW, is.bannerH(is.banner), y, 32
 	case vRing:
@@ -1145,7 +1146,7 @@ func (is *island) clickable() bool {
 		return true
 	}
 	z := is.zoneAt()
-	return is.hover && z != nil && z.id != "page" && z.id != "navbar" // pasek kropek reaguje tylko na kółko
+	return is.hover && z != nil && !passive(z.id)
 }
 
 func (is *island) press() {
@@ -1864,49 +1865,83 @@ func (is *island) bumpAlarm(i int, hour bool, d int) {
 }
 
 func (is *island) wheel(d int) {
-	z := is.zoneAt()
 	k := is.key
-	if k.kind == vPage && k.sub == pgNotif {
-		is.scroll = max(0, min(is.scroll-d, len(is.notifs)-3))
+	if k.kind == vPage {
+		// kółko zmienia stronę, chyba że kursor jest nad czymś, co samo używa kółka
+		if !is.wheelPage(d) && is.now-is.wheelAt > 250 {
+			is.wheelAt = is.now // gładzik sypie zdarzeniami: najwyżej jedna strona na raz
+			is.navStep(-d)      // w dół: następna strona
+		}
 		return
 	}
-	if k.kind == vPage && k.sub == pgAlarm && is.aed == 0 {
-		is.ascroll = max(0, min(is.ascroll-d, len(is.cfg.Alarms)-alarmRows))
-		return
-	}
-	if is.media != nil && (k.kind == vCompact && k.sub == actMedia || k.kind == vPage && k.sub == pgMedia) {
+	if is.media != nil && k.kind == vCompact && k.sub == actMedia {
 		is.volSet, is.volUntil = is.now, is.now+1300
 		is.sendVol(float32(d)*.04, -1)
-		return
 	}
-	if k.kind == vPage && k.sub == pgStop { // w dół: starsze flagi
-		is.rollLaps(-d)
-		return
-	}
-	if k.kind == vPage && k.sub == pgTimer && !is.cfg.Timer.active() {
-		is.endTimerEdit(true)
-		if z != nil && z.id == "tedit" && is.mx > z.x+z.w*.55 { // nad sekundami: co 10 s
-			is.setTimer(max(is.cfg.Timer.Set+d*10, 10))
-			is.p.Save()
-		} else {
-			is.rollTimer(d)
+}
+
+// wheelPage: kółko nad elementem strony, który sam go używa: oś czasu muzyki (głośność), podziałka
+// i czas minutnika, przewijane listy powiadomień i alarmów, flagi stopera, suwaki, godzina alarmu.
+// Zwraca false, gdy pod kursorem nie ma takiego elementu: wtedy kółko zmienia stronę.
+func (is *island) wheelPage(d int) bool {
+	k := is.key
+	for i := len(is.zones) - 1; i >= 0; i-- {
+		z := is.zones[i]
+		if is.mx < z.x || is.mx >= z.x+z.w || is.my < z.y || is.my >= z.y+z.h {
+			continue
 		}
-		return
-	}
-	if z == nil {
-		return
-	}
-	switch z.id {
-	case "slider":
-		s := &sliders[z.arg]
-		is.setSlider(z.arg, *s.at(&is.cfg.Look)+float32(d)*s.step)
-	case "ah", "am":
-		i := z.arg
-		if i < 0 {
-			i = -i
+		switch z.id {
+		case "tlarea", "seek", "vol":
+			if k.sub == pgMedia && is.media != nil {
+				is.volSet, is.volUntil = is.now, is.now+1300
+				is.sendVol(float32(d)*.04, -1)
+				return true
+			}
+		case "truler", "tedit":
+			if k.sub == pgTimer && !is.cfg.Timer.active() {
+				is.endTimerEdit(true)
+				if z.id == "tedit" && is.mx > z.x+z.w*.55 { // nad sekundami: co 10 s
+					is.setTimer(max(is.cfg.Timer.Set+d*10, 10))
+					is.p.Save()
+				} else {
+					is.rollTimer(d)
+				}
+				return true
+			}
+		case "nopen", "nreply", "ndel":
+			if len(is.notifs) > 3 {
+				is.scroll = max(0, min(is.scroll-d, len(is.notifs)-3))
+				return true
+			}
+		case "aedit", "aon":
+			if is.aed == 0 && len(is.cfg.Alarms) > alarmRows {
+				is.ascroll = max(0, min(is.ascroll-d, len(is.cfg.Alarms)-alarmRows))
+				return true
+			}
+		case "laps":
+			if is.lapEnd(is.lapStep()) > 0 { // w dół: starsze flagi
+				is.rollLaps(-d)
+				return true
+			}
+		case "slider":
+			s := &sliders[z.arg]
+			is.setSlider(z.arg, *s.at(&is.cfg.Look)+float32(d)*s.step)
+			return true
+		case "ah", "am":
+			i := z.arg
+			if i < 0 {
+				i = -i
+			}
+			is.bumpAlarm(i-1, z.id == "ah", d)
+			return true
 		}
-		is.bumpAlarm(i-1, z.id == "ah", d)
 	}
+	return false
+}
+
+// passive: strefy, które nie reagują na kliknięcie (tło strony, dół wyspy, obszary dla kółka).
+func passive(id string) bool {
+	return id == "page" || id == "navbar" || id == "tlarea" || id == "laps"
 }
 
 // setActions dopina do powiadomienia oryginalne przyciski z dymka Windows.
@@ -1931,17 +1966,21 @@ func (is *island) setChat(id int64) {
 // zbliży się do lewej albo prawej krawędzi rozwiniętej wyspy.
 func (is *island) tickNav(dt float32) {
 	page := is.key.kind == vPage && is.hover
+	if !page {
+		is.navHot = false
+	}
 	is.navA.to = 0
-	if page && is.navHot && is.dragSide == 0 {
+	if page && is.navHot && !is.dragging {
 		is.navA.to = 100
 	}
 	near := [2]bool{}
 	if page && (!is.dragging || is.dragSide != 0) {
+		p := is.cfg.Page
 		x, y := is.mx-is.pageLeft(), is.my-is.y.v
-		W, p := is.pageSpan(is.cfg.Page), is.cfg.Page
-		if y > is.hdr() && y < is.fullH(p)-navH || is.dragSide != 0 {
-			near[0] = x < 52 && is.canStep(-1) || is.dragSide < 0
-			near[1] = x > W-52 && is.canStep(1) || is.dragSide > 0
+		W, end := is.pageSpan(p), is.bodyY(p)+is.pageH(p)-50
+		if y > is.hdr() && y < end || is.dragSide != 0 {
+			near[0] = x < 28 && is.canStep(-1) || is.dragSide < 0
+			near[1] = x > W-28 && is.canStep(1) || is.dragSide > 0
 		}
 	}
 	for k := range near {

@@ -92,7 +92,7 @@ func TestPlacement(t *testing.T) {
 		}
 	}
 	is.zoom.v = 160
-	if z := is.zoomFor(614); z*(maxPageH+80) > 614 {
+	if z := is.zoomFor(614); z*(maxFullH+80) > 614 {
 		t.Error("za duża na mały ekran", z)
 	}
 	is.zoom.v = 100 // „100%” to naprawdę 105%
@@ -118,7 +118,7 @@ func TestNotch(t *testing.T) {
 	if !is.cfg.Look.Notch || is.key.kind != vPage {
 		t.Fatal("styl", is.cfg.Look.Notch, is.key)
 	}
-	if h := is.fullH(pgSettings); h > maxPageH {
+	if h := is.fullH(pgSettings); h > maxFullH {
 		t.Fatal("wysokość", h)
 	}
 	is.mouse(3000, 900)
@@ -160,7 +160,7 @@ func TestNotch(t *testing.T) {
 			t.Errorf("poz %v: %v..%v", p, l, r)
 		}
 	}
-	if z := is.zoomFor(614); z*(maxPageH+12) > 614.01 {
+	if z := is.zoomFor(614); z*(maxFullH+12) > 614.01 {
 		t.Error("za duże na mały ekran", z)
 	}
 	is.click("lookreset", 0)
@@ -208,11 +208,11 @@ func TestHandCursor(t *testing.T) {
 		t.Fatal("zwinięta wyspa jest klikalna")
 	}
 	is.openPage(pgTimer)
-	run(is, at, 1)
-	frame(is, 1.5)
+	at = run(is, at, 1)
+	openNav(t, is, at) // z kropkami stron
 	n := 0
 	for _, z := range append([]zone(nil), is.zones...) {
-		if z.id == "page" || z.id == "navbar" {
+		if passive(z.id) {
 			continue
 		}
 		n++

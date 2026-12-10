@@ -112,12 +112,12 @@ func TestLyricsOnIsland(t *testing.T) {
 	is.setMedia(m)
 	is.openPage(pgMedia)
 	at = run(is, at, 1)
-	if logCount(p, "lyrics:Sample Track") != 0 || is.w.v != pageW {
+	if logCount(p, "lyrics:Sample Track") != 0 || is.w.v != pageW+2*gut {
 		t.Fatal("napisy wyłączone: bez zapytań i bez kolumny", p.log)
 	}
 	at = hit(t, is, at, "lyrics", 0)
 	at = run(is, at, 1)
-	if !is.cfg.Lyrics || is.w.v < pageW+lyrW-1 || logCount(p, "lyrics:Sample Track") != 1 || is.lyr.state != "load" {
+	if !is.cfg.Lyrics || is.w.v < pageW+lyrW+2*gut-1 || logCount(p, "lyrics:Sample Track") != 1 || is.lyr.state != "load" {
 		t.Fatal("włączone napisy", is.cfg.Lyrics, is.w.v, p.log, is.lyr.state)
 	}
 	is.lyricsResult("inny utwór", nil, nil) // spóźniona odpowiedź o poprzedni utwór
@@ -196,44 +196,26 @@ func TestLyricsOnIsland(t *testing.T) {
 	// wyłączenie: strona wraca do zwykłej szerokości
 	at = hit(t, is, at, "lyrics", 0)
 	run(is, at, 1.5)
-	if is.cfg.Lyrics || is.w.v != pageW {
+	if is.cfg.Lyrics || is.w.v != pageW+2*gut {
 		t.Fatal("wyłączone napisy", is.w.v)
 	}
 }
 
-// Kropki stron pojawiają się dopiero po najechaniu; kliknięcie kropki przełącza stronę, kółko już nie.
+// Pasek z kropkami stron wysuwa się dopiero po najechaniu na dół wyspy, a schowany nie zajmuje miejsca.
 func TestNavDots(t *testing.T) {
 	is, _ := mk()
 	at := run(is, base, .5)
 	is.mouse(0, 20)
 	is.openPage(pgTimer)
 	at = run(is, at, 1)
-	if is.navA.v != 0 {
+	short := is.h.v
+	if is.navA.v != 0 || short != is.fullH(pgTimer) {
 		t.Fatal("kropki widać bez najechania", is.navA.v)
 	}
-	zoneOf := func(id string, arg int) zone {
-		t.Helper()
-		frame(is, 1.5)
-		for _, z := range is.zones {
-			if z.id == id && z.arg == arg {
-				return z
-			}
-		}
-		t.Fatalf("brak strefy %s/%d", id, arg)
-		return zone{}
-	}
-	bar := zoneOf("navbar", 0)
-	is.mouse(bar.x+3, bar.y+bar.h/2) // brzeg paska, między kropkami
-	at = run(is, at, .4)
-	frame(is, 1.5)
-	at = run(is, at, .4)
-	if is.navA.v < 99 {
-		t.Fatal("kropki nie pojawiły się po najechaniu", is.navA.v)
-	}
-	is.wheel(-1)
-	at = run(is, at, .3)
-	if is.cfg.Page != pgTimer {
-		t.Fatal("kółko nad kropkami zmieniło stronę", is.cfg.Page)
+	at = openNav(t, is, at)
+	at = run(is, at, .5)
+	if is.navA.v < 99 || is.h.v < short+navH-navPad-.5 {
+		t.Fatal("pasek nie wysunął się po najechaniu na dół wyspy", is.navA.v, is.h.v, short)
 	}
 	at = hit(t, is, at, "nav", pgAlarm)
 	if is.cfg.Page != pgAlarm {
@@ -241,9 +223,55 @@ func TestNavDots(t *testing.T) {
 	}
 	is.mouse(0, is.y.v+is.hdr()+40)
 	frame(is, 1.5)
-	run(is, at, .6)
-	if is.navA.v != 0 {
-		t.Fatal("kropki zostały po odjechaniu", is.navA.v)
+	run(is, at, .8)
+	if is.navA.v != 0 || is.h.v != is.fullH(pgAlarm) || is.fullH(pgAlarm) > is.bodyY(pgAlarm)+is.pageH(pgAlarm)-50+navPad {
+		t.Fatal("pasek nie schował się po odjechaniu", is.navA.v, is.h.v)
+	}
+}
+
+// Kółko zmienia stronę wszędzie poza elementami, które same go używają.
+func TestWheelPages(t *testing.T) {
+	is, p := mk()
+	at := run(is, base, .5)
+	is.mouse(0, 20)
+	m := sampleMedia()
+	m.PosAt = is.now
+	is.setMedia(m)
+	is.volume(.5, 0)
+	is.openPage(pgMedia)
+	at = run(is, at, 1)
+	over(t, is, "tlarea", 0) // oś czasu muzyki: głośność
+	is.wheel(-1)
+	if is.cfg.Page != pgMedia || p.log[len(p.log)-1] != "vol" {
+		t.Fatal("kółko nad osią czasu", is.cfg.Page, p.log)
+	}
+	at = run(is, at, 2)
+	over(t, is, "app", 0) // okładka: następna strona
+	is.wheel(-1)
+	nav := is.navPages()
+	if is.cfg.Page != nav[1] {
+		t.Fatal("kółko nad okładką", is.cfg.Page)
+	}
+	is.wheel(-1) // gładzik: kolejne zdarzenie tuż po zmianie strony nic nie robi
+	if is.cfg.Page != nav[1] {
+		t.Fatal("dwie strony naraz", is.cfg.Page)
+	}
+	at = run(is, at, .5)
+	is.openPage(pgTimer)
+	at = run(is, at, .8)
+	set := is.cfg.Timer.Set
+	over(t, is, "truler", 0)
+	is.wheel(1)
+	over(t, is, "tedit", 0)
+	is.wheel(1)
+	if is.cfg.Page != pgTimer || is.cfg.Timer.Set <= set {
+		t.Fatal("kółko nad podziałką i czasem minutnika", is.cfg.Page, is.cfg.Timer.Set)
+	}
+	set = is.cfg.Timer.Set
+	over(t, is, "tstart", 0) // przycisk startu: poprzednia strona, minutnik bez zmian
+	is.wheel(1)
+	if is.cfg.Page == pgTimer || is.cfg.Timer.Set != set {
+		t.Fatal("kółko nad przyciskiem minutnika", is.cfg.Page, is.cfg.Timer.Set)
 	}
 }
 

@@ -354,6 +354,7 @@ func TestDiscordEveryMessage(t *testing.T) {
 	is.mouse(0, 20)
 	is.openPage(pgNotif)
 	at = run(is, at, .6)
+	over(t, is, "nopen", 0)
 	is.wheel(-2)
 	at = hit(t, is, at, "ndel", 4)
 	if len(is.notifs) != 4 || p.log[len(p.log)-1] != "dismiss" {
