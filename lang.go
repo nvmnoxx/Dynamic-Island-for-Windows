@@ -104,6 +104,7 @@ var pl = map[string]string{
 	"Looking for lyrics…": "Szukam tekstu piosenki…", "No lyrics for this song": "Brak tekstu tej piosenki",
 	"Couldn't load lyrics. Check your internet connection.": "Nie udało się pobrać tekstu. Sprawdź połączenie z internetem.",
 	"Instrumental, no lyrics":                               "Utwór instrumentalny, bez tekstu",
+	"Show the clock":                                        "Pokazuj zegar",
 	msgAdmin:                                                "Folder programu wymaga zgody administratora. Kliknij Spróbuj ponownie i zezwól.",
 	msgBlock:                                                "Antywirus zablokował nową wersję. Pobierz ją z GitHuba.",
 	// menu i start

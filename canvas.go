@@ -265,6 +265,24 @@ func (c *canvas) ring(cx, cy, r, th, frac float32, col rgb, alpha float32) {
 	}
 }
 
+// vgrad rysuje pionowy gradient koloru: od krycia a0 u góry do a1 u dołu (łagodnie, z kwadratem).
+func (c *canvas) vgrad(x, y, w, h float32, col rgb, a0, a1 float32) {
+	x, y, w, h = x*c.s+c.ox, y*c.s+c.oy, w*c.s, h*c.s
+	if w <= 0 || h <= 0 {
+		return
+	}
+	for Y := max(0, int(y)); Y < min(c.h, int(y+h)); Y++ {
+		t := clamp01((float32(Y) + .5 - y) / h)
+		al := uint32((a0 + (a1-a0)*t*t) * c.alpha * 255)
+		if al == 0 {
+			continue
+		}
+		for X := max(0, int(x)); X < min(c.w, int(x+w)); X++ {
+			c.put(Y*c.w+X, col, al)
+		}
+	}
+}
+
 // pie rysuje wycinek koła od ułamka a do b obrotu (od godziny 12).
 func (c *canvas) pie(cx, cy, r, a, b float32, col rgb) {
 	cx, cy, r = cx*c.s+c.ox, cy*c.s+c.oy, r*c.s

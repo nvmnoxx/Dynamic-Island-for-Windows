@@ -204,7 +204,7 @@ func (is *island) stepLyrics(dt float32) {
 // drawLyrics rysuje kolumnę z tekstem po prawej stronie strony muzyki.
 func (is *island) drawLyrics(c *canvas) {
 	l, m := &is.lyr, is.media
-	c.rect(pageW, lyrTop+8, 1, lyrBottom-lyrTop-16, 0, white, .1)
+	c.rect(pageW, lyrTop+6, 1, lyrBottom-lyrTop-10, 0, white, .2) // delikatna kreska między muzyką a tekstem
 	cx, cy := float32(pageW+lyrW/2-5), float32(lyrTop+lyrBottom)/2
 	msg := ""
 	switch {

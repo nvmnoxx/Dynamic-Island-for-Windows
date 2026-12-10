@@ -123,7 +123,8 @@ type config struct {
 	Seconds   bool       `json:"sekundy"`
 	Lang      string     `json:"jezyk"` // "" angielski, "pl" polski
 	Tabs      []tabItem  `json:"katalogi"`
-	Lyrics    bool       `json:"napisy"` // napisy do muzyki z LRCLIB
+	Lyrics    bool       `json:"napisy"`     // napisy do muzyki z LRCLIB
+	NoClock   bool       `json:"bez_zegara"` // data i godzina ukryte
 
 	NoUpdCheck bool   `json:"bez_sprawdzania_aktualizacji"`
 	AutoUpdate bool   `json:"aktualizuj_sam"`
@@ -266,6 +267,11 @@ type island struct {
 	nt                         spring // przejście z wyspy w wycięcie (x100)
 	focused                    bool
 	autoOn                     bool
+	navA                       spring    // widoczność kropek stron (x100)
+	navHot                     bool      // kursor nad paskiem kropek
+	sideA                      [2]spring // strzałki na lewym i prawym boku (x100)
+	dragSide                   int       // ciągnięty bok wyspy: -1 lewy, 1 prawy
+	sideX0                     float32   // gdzie złapano bok
 
 	ring      string // "", "timer", "alarm"
 	ringAlarm int
@@ -567,6 +573,7 @@ func (is *island) tick(t time.Time, dt float32) {
 	is.peek.step(dt, 300, 34)
 	is.glow.step(dt, 200, 28)
 	is.rollTitle(dt)
+	is.tickNav(dt)
 	is.tickLyrics()
 	is.stepLyrics(dt)
 	is.rul.to = float32(is.cfg.Timer.Set) / 60 * tickGap
@@ -619,7 +626,7 @@ func (is *island) tick(t time.Time, dt float32) {
 
 // wait zwraca, ile ms można odczekać do następnej klatki (0 = pełna płynność).
 func (is *island) wait() int {
-	for _, s := range []*spring{&is.w, &is.h, &is.y, &is.r, &is.bub, &is.peek, &is.glow, &is.volMix, &is.zoom, &is.pos, &is.nt, &is.rul, &is.laps, &is.lyr.y} {
+	for _, s := range []*spring{&is.w, &is.h, &is.y, &is.r, &is.bub, &is.peek, &is.glow, &is.volMix, &is.zoom, &is.pos, &is.nt, &is.rul, &is.laps, &is.lyr.y, &is.navA, &is.sideA[0], &is.sideA[1]} {
 		if !s.still() {
 			return 0
 		}
@@ -1095,6 +1102,9 @@ func (is *island) mouse(x, y float32) {
 }
 
 func (is *island) drag() {
+	if is.dragSide != 0 {
+		return // przesunięcie liczy swipe() z położenia kursora
+	}
 	if is.dragRul {
 		is.dragRuler()
 		return
@@ -1149,6 +1159,9 @@ func (is *island) press() {
 			is.dragging, is.dragRul, is.rulMoved, is.dragSl = true, true, false, 0
 			is.rulX, is.rulFrom = is.mx, float32(is.cfg.Timer.Set)/60
 		}
+		if z.id == "side" { // złapany bok wyspy: puszczony w miejscu działa jak strzałka
+			is.dragging, is.dragSide, is.sideX0, is.dragSl = true, z.arg, is.mx, 0
+		}
 		if z.id == "seek" || z.id == "vol" || z.id == "slider" {
 			is.dragging, is.dragVol, is.dragSl = true, z.id == "vol", 0
 			if z.id == "slider" {
@@ -1162,6 +1175,18 @@ func (is *island) press() {
 func (is *island) release() {
 	if is.dragging {
 		is.dragging, is.down = false, ""
+		if d := is.dragSide; d != 0 {
+			is.dragSide = 0
+			switch dx := is.mx - is.sideX0; {
+			case dx < -36: // w lewo: następna strona
+				is.navStep(1)
+			case dx > 36:
+				is.navStep(-1)
+			case abs(dx) < 8:
+				is.navStep(d)
+			}
+			return
+		}
 		if is.dragRul {
 			is.dragRul = false
 			is.dropRuler()
@@ -1550,6 +1575,8 @@ func (is *island) click(id string, arg int) {
 			is.autoOn = is.p.Autostart(true, !is.autoOn)
 		case 5:
 			is.cfg.Seconds = !is.cfg.Seconds
+		case 6:
+			is.cfg.NoClock = !is.cfg.NoClock
 		case 4:
 			if is.cfg.NoSound = !is.cfg.NoSound; !is.cfg.NoSound && is.ring == "" {
 				is.p.Ding() // od razu słychać, jak brzmi
@@ -1839,10 +1866,6 @@ func (is *island) bumpAlarm(i int, hour bool, d int) {
 func (is *island) wheel(d int) {
 	z := is.zoneAt()
 	k := is.key
-	if k.kind == vPage && z != nil && (z.id == "navbar" || z.id == "nav") { // w dół: następna strona
-		is.navStep(-d)
-		return
-	}
 	if k.kind == vPage && k.sub == pgNotif {
 		is.scroll = max(0, min(is.scroll-d, len(is.notifs)-3))
 		return
@@ -1902,4 +1925,31 @@ func (is *island) setChat(id int64) {
 			n.Chat = true
 		}
 	}
+}
+
+// tickNav: kropki stron pokazują się po najechaniu na dolny pasek, a strzałka boku, gdy kursor
+// zbliży się do lewej albo prawej krawędzi rozwiniętej wyspy.
+func (is *island) tickNav(dt float32) {
+	page := is.key.kind == vPage && is.hover
+	is.navA.to = 0
+	if page && is.navHot && is.dragSide == 0 {
+		is.navA.to = 100
+	}
+	near := [2]bool{}
+	if page && (!is.dragging || is.dragSide != 0) {
+		x, y := is.mx-is.pageLeft(), is.my-is.y.v
+		W, p := is.pageSpan(is.cfg.Page), is.cfg.Page
+		if y > is.hdr() && y < is.fullH(p)-navH || is.dragSide != 0 {
+			near[0] = x < 52 && is.canStep(-1) || is.dragSide < 0
+			near[1] = x > W-52 && is.canStep(1) || is.dragSide > 0
+		}
+	}
+	for k := range near {
+		is.sideA[k].to = 0
+		if near[k] {
+			is.sideA[k].to = 100
+		}
+		is.sideA[k].step(dt, 400, 40)
+	}
+	is.navA.step(dt, 400, 40)
 }

@@ -193,11 +193,16 @@ func (is *island) drawIdle(c *canvas) {
 	is.zone(0, 0, w, is.h.v, "expand", 0)
 	p := clamp01(is.peek.v / 100)
 	n := is.badge()
+	if is.cfg.NoClock { // zegar ukryty w ustawieniach
+		p = 0
+	}
 	if n > 0 {
 		c.icon("bell", w-34, cy, 14, white, .85)
 		c.text(w-23, cy+4.4, strconv.Itoa(min(n, 99)), 12, semi, 0, white, .85)
-		c.text(18, cy+5, is.clock(), 14, semi, 0, white, p)
-	} else {
+		if p > 0 {
+			c.text(18, cy+5, is.clock(), 14, semi, 0, white, p)
+		}
+	} else if p > 0 {
 		c.text(w/2, cy+5, is.clock(), 14, semi, .5, white, p)
 	}
 }
@@ -364,7 +369,7 @@ func (is *island) pageH(p int) float32 {
 		return 172
 	case pgSettings:
 		if is.setTab == tabGeneral {
-			return 374
+			return 407
 		}
 		if is.setTab == 1 {
 			return 484
@@ -388,15 +393,26 @@ func (is *island) pageH(p int) float32 {
 	return 188
 }
 
-// Rozwinięta wyspa: na górze bateria, data i godzina, pod nimi strona, na dole kropki stron.
+// Rozwinięta wyspa: na górze bateria, data i godzina, pod nimi strona, na dole kropki stron
+// (widoczne po najechaniu), a po bokach strzałki do sąsiednich stron.
 const (
-	hdrH = 24 // pasek z baterią, datą i godziną
-	navH = 38 // kropki stron
+	hdrMax = 30 // pasek z baterią, datą i godziną w stylu Wyspa (w stylu Notch niższy)
+	navH   = 34 // pasek z kropkami stron
+	sideW  = 18 // bok wyspy, za który można złapać albo kliknąć strzałkę
 )
+
+// hdr: wysokość paska na górze. W stylu Wyspa jest większy odstęp od krawędzi niż w stylu Notch,
+// gdzie górą wyspy jest krawędź ekranu. Bez zegara i bez baterii pasek znika.
+func (is *island) hdr() float32 {
+	if is.cfg.NoClock && !is.batt.ok {
+		return 0
+	}
+	return hdrMax - 6*clamp01(is.nt.v/100)
+}
 
 // fullH: wysokość rozwiniętej strony razem z paskiem na górze i kropkami na dole.
 // pageH liczy treść strony razem z dawnym dolnym paskiem (50), więc treść kończy się na pageH-50.
-func (is *island) fullH(p int) float32 { return hdrH + is.pageH(p) - 50 + navH }
+func (is *island) fullH(p int) float32 { return is.hdr() + is.pageH(p) - 50 + navH }
 
 // pageWidth: strona muzyki z włączonymi napisami jest szersza o kolumnę z tekstem.
 func (is *island) pageWidth(p int) float32 {
@@ -418,12 +434,30 @@ func (is *island) pageSpan(p int) float32 {
 // pageLeft: lewa krawędź bieżącej strony (x względem środka ekranu).
 func (is *island) pageLeft() float32 { return -is.pageSpan(is.cfg.Page) / 2 }
 
+// swipe: przesunięcie treści, gdy użytkownik ciągnie za bok wyspy.
+func (is *island) swipe() float32 {
+	if is.dragSide == 0 {
+		return 0
+	}
+	d := is.mx - is.sideX0
+	return d / (1 + abs(d)/40) // im dalej, tym mocniej się opiera
+}
+
 func (is *island) drawPage(c *canvas, p int, px, py int) {
-	W, H := is.pageSpan(p), is.fullH(p)
+	W, H, top := is.pageSpan(p), is.fullH(p), is.hdr()
 	is.origin(c, -W/2, is.y.v, px, py)
 	is.zone(0, 0, W, H, "page", 0)
+	if p == pgMedia {
+		is.drawArtGlow(c, W, H)
+	}
 	is.drawHeader(c, W)
-	is.origin(c, -W/2, is.y.v+hdrH, px, py)
+	sw := float32(0)
+	if is.key == (viewKey{vPage, int64(p)}) {
+		sw = is.swipe()
+	}
+	al := c.alpha
+	c.alpha = al * (1 - min(abs(sw)/120, .5))
+	is.origin(c, -W/2+sw, is.y.v+top, px, py)
 	switch p {
 	case pgMedia:
 		is.pageMedia(c)
@@ -438,25 +472,41 @@ func (is *island) drawPage(c *canvas, p int, px, py int) {
 	case pgSettings:
 		is.pageSettings(c)
 	}
+	c.alpha = al
 	is.origin(c, -W/2, is.y.v, px, py)
+	is.drawSides(c, W, top, H-navH)
 	is.drawNav(c, p, W, H-navH/2-1)
 }
 
-// drawHeader: na środku u góry bateria (tylko gdy komputer ją ma), data i godzina.
+// drawHeader: na środku u góry bateria (tylko gdy komputer ją ma), data i godzina (chyba że zegar jest ukryty).
 func (is *island) drawHeader(c *canvas, W float32) {
-	const y, gap = 19, 6
-	d, t := longDate(is.t), is.clock()
-	dw, tw := measure(d, 12.5, reg), measure(t, 13, semi)
+	h := is.hdr()
+	if h == 0 {
+		return
+	}
+	const gap = 6
+	y := h - 5 // linia bazowa
+	d, t := "", ""
+	var dw, tw float32
+	if !is.cfg.NoClock {
+		d, t = longDate(is.t), is.clock()
+		dw, tw = measure(d, 12.5, semi)+gap, measure(t, 13, bold)
+	}
 	bw := float32(0)
 	if is.batt.ok {
-		bw = 22
+		bw = 15
+		if t != "" {
+			bw = 22
+		}
 	}
-	x := W/2 - (bw+dw+gap+tw)/2
+	x := W/2 - (bw+dw+tw)/2
 	if is.batt.ok {
 		is.drawBattery(c, x+7, y-4.4, 6.5)
 	}
-	c.text(x+bw, y, d, 12.5, reg, 0, white, .9)
-	c.text(x+bw+dw+gap, y, t, 13, semi, 0, white, 1)
+	if t != "" {
+		c.text(x+bw, y, d, 12.5, semi, 0, white, .92)
+		c.text(x+bw+dw, y, t, 13, bold, 0, white, 1)
+	}
 }
 
 // drawBattery: pierścień naładowania baterii; przy ładowaniu z błyskawicą w środku.
@@ -473,25 +523,30 @@ func (is *island) drawBattery(c *canvas, cx, cy, r float32) {
 	}
 }
 
-// drawNav: kropki stron. Bieżąca strona to kreska; kliknięcie kropki albo kółko nad paskiem
-// przełącza strony. Kropka minutnika, stopera i alarmu świeci, gdy coś działa, a powiadomień, gdy są nowe.
+// drawNav: kropki stron, widoczne dopiero po najechaniu na dolny pasek. Bieżąca strona to kreska;
+// kliknięcie kropki przełącza stronę. Kropka minutnika, stopera i alarmu świeci, gdy coś działa,
+// a powiadomień, gdy są nowe.
 func (is *island) drawNav(c *canvas, p int, W, cy float32) {
+	hot := is.zone(sideW, cy-navH/2+1, W-2*sideW, navH-1, "navbar", 0)
+	if is.addZones {
+		is.navHot = hot
+	}
 	nav := is.navPages()
 	const dot, line, gap = 6, 20, 7
 	total := float32(len(nav)-1)*(dot+gap) + line
 	x := W/2 - total/2
-	is.zone(x-14, cy-navH/2+2, total+28, navH-2, "navbar", 0)
+	show := clamp01(is.navA.v / 100)
 	for _, i := range nav {
 		w := float32(dot)
 		if i == p {
 			w = line
 		}
-		hot := is.zone(x-gap/2, cy-12, w+gap, 24, "nav", i)
+		on := is.zone(x-gap/2, cy-12, w+gap, 24, "nav", i)
 		col, al := white, float32(.32)
 		switch {
 		case i == p:
 			al = 1
-		case hot:
+		case on:
 			al = .7
 		}
 		if i != p && ((i == pgTimer && is.cfg.Timer.active()) || (i == pgStop && is.cfg.Stop.running()) || (i == pgAlarm && is.alarmOn())) {
@@ -500,23 +555,95 @@ func (is *island) drawNav(c *canvas, p int, W, cy float32) {
 		if i == pgNotif && i != p && is.unseen() > 0 {
 			col, al = red, 1
 		}
-		c.rect(x, cy-dot/2, w, dot, dot/2, col, al)
+		if show > 0 {
+			c.rect(x, cy-dot/2, w, dot, dot/2, col, al*show)
+		}
 		x += w + gap
 	}
+}
+
+// drawSides: boki wyspy. Strzałka pojawia się, gdy kursor zbliży się do boku; kliknięcie przechodzi
+// na sąsiednią stronę, a przeciągnięcie boku w lewo albo w prawo przewija strony jak na telefonie.
+func (is *island) drawSides(c *canvas, W, top, bottom float32) {
+	for k, d := range []int{-1, 1} {
+		if !is.canStep(d) {
+			continue
+		}
+		x := float32(0)
+		if d > 0 {
+			x = W - sideW
+		}
+		hot := is.zone(x, top, sideW, bottom-top, "side", d)
+		a := clamp01(is.sideA[k].v / 100)
+		if a <= 0 {
+			continue
+		}
+		cy := (top + bottom) / 2
+		bg := float32(.08)
+		if hot || is.dragSide == d {
+			bg = .16
+		}
+		c.rect(x+3, cy-22, sideW-6, 44, (sideW-6)/2, white, bg*a)
+		ic := "back"
+		if d > 0 {
+			ic = "fwd"
+		}
+		c.icon(ic, x+sideW/2, cy, 14, white, .85*a)
+	}
+}
+
+// drawArtGlow: przy włączonych napisach tło strony muzyki przechodzi u dołu w kolor okładki.
+func (is *island) drawArtGlow(c *canvas, W, H float32) {
+	m := is.media
+	if m == nil || m.Art == nil || !is.lyricsShown() {
+		return
+	}
+	f := clamp01((is.pageSpan(pgMedia) - pageW) / lyrW) // pojawia się razem z kolumną napisów
+	if f <= 0 {
+		return
+	}
+	c.vgrad(0, 0, W, H, artGlow(m.Art.accent, bgCol), 0, f)
+}
+
+// artGlow: kolor okładki przyciemniony (na ciemnej wyspie) albo rozjaśniony (na jasnej),
+// tak żeby tekst na nim był dalej czytelny.
+func artGlow(acc, bg rgb) rgb {
+	if lum(bg) > .55 {
+		return blend(acc, rgb{255, 255, 255}, .5)
+	}
+	r, g, b := float32(acc.r), float32(acc.g), float32(acc.b)
+	if l := lum(acc); l > .36 {
+		k := .36 / l
+		r, g, b = r*k, g*k, b*k
+	}
+	mean := (r + g + b) / 3 // trochę żywszy kolor
+	sat := func(v float32) uint8 { return uint8(min(max(mean+(v-mean)*1.5, 0), 255)) }
+	return rgb{sat(r), sat(g), sat(b)}
 }
 
 // navPages: strony w kolejności kropek (widoczne zakładki i na końcu ustawienia).
 func (is *island) navPages() []int { return append(is.visibleTabs(), pgSettings) }
 
-// navStep przełącza na sąsiednią stronę (kółko nad kropkami).
-func (is *island) navStep(d int) {
+// navAt: miejsce bieżącej strony w kolejności kropek.
+func (is *island) navAt() (int, []int) {
 	nav := is.navPages()
-	at := 0
 	for k, i := range nav {
 		if i == is.cfg.Page {
-			at = k
+			return k, nav
 		}
 	}
+	return 0, nav
+}
+
+// canStep: czy w tę stronę (-1 w lewo, 1 w prawo) jest jeszcze jakaś strona.
+func (is *island) canStep(d int) bool {
+	at, nav := is.navAt()
+	return at+d >= 0 && at+d < len(nav)
+}
+
+// navStep przechodzi na sąsiednią stronę (strzałka albo przeciągnięcie boku wyspy).
+func (is *island) navStep(d int) {
+	at, nav := is.navAt()
 	if k := min(max(at+d, 0), len(nav)-1); nav[k] != is.cfg.Page {
 		is.openPage(nav[k])
 		is.p.Save()
@@ -583,7 +710,6 @@ func (is *island) pageMedia(c *canvas) {
 		c.text(seekX+seekW+10, 105.4, fmt.Sprintf("%d%%", int(v*100+.5)), 12, semi, 0, white, 1)
 	}
 	c.alpha = al
-	c.text(pageW-22, 142.5, ellipsis(m.AppName, 12, reg, 70), 12, reg, 1, gray, 1)
 	// napisy: włączone mają jasne tło przycisku
 	ba := float32(0)
 	if is.cfg.Lyrics {

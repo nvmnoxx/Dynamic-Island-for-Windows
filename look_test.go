@@ -95,6 +95,10 @@ func TestPlacement(t *testing.T) {
 	if z := is.zoomFor(614); z*(maxPageH+80) > 614 {
 		t.Error("za duża na mały ekran", z)
 	}
+	is.zoom.v = 100 // „100%” to naprawdę 105%
+	if z := is.zoomFor(2000); z != sizeBoost || pct(defaultLook().Size) != "100%" {
+		t.Error("domyślna wielkość", z)
+	}
 }
 
 // Wycięcie (notch) wisi na górnej krawędzi i łączy się z nią wklęsłymi „uszami”.
@@ -216,7 +220,7 @@ func TestHandCursor(t *testing.T) {
 			t.Errorf("brak rączki nad %s", z.id)
 		}
 	}
-	if n < 8 || at0(15, is.y.v+hdrH-3) || at0(-pageW/2+12, is.y.v+is.h.v-navH/2) {
+	if n < 8 || at0(15, is.y.v+is.hdr()-3) || at0(-pageW/2+12, is.y.v+is.h.v-navH/2) {
 		t.Fatal("rączka nad pustym tłem", n)
 	}
 }

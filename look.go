@@ -213,10 +213,13 @@ func (is *island) shift(W float32) float32 {
 
 // maxPageH: najwyższa rozwinięta strona (fullH zakładki Widok w ustawieniach);
 // wyspa nigdy nie rośnie tak, żeby ustawienia wyszły poza ekran.
-const maxPageH = hdrH + 484 - 50 + navH
+const maxPageH = hdrMax + 484 - 50 + navH
+
+// sizeBoost: „100%” wielkości w ustawieniach to naprawdę 105%; suwak dalej pokazuje 100%.
+const sizeBoost = 1.05
 
 func (is *island) zoomFor(screenH float32) float32 {
-	z := is.zoom.v / 100
+	z := is.zoom.v / 100 * sizeBoost
 	return max(min(z, screenH/(maxPageH+is.top()+12)), .5)
 }
 

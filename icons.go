@@ -74,6 +74,7 @@ var icons = map[string]*icon{
 	"minus":  {strokes: [][]pt{ln(5, 12, 19, 12)}, sw: 2.3},
 	"x":      {strokes: [][]pt{ln(6, 6, 18, 18), ln(18, 6, 6, 18)}, sw: 2.4},
 	"back":   {strokes: [][]pt{ln(14.5, 5, 7.5, 12, 14.5, 19)}, sw: 2.6},
+	"fwd":    {strokes: [][]pt{ln(9.5, 5, 16.5, 12, 9.5, 19)}, sw: 2.6},
 	"mark":   {fills: [][]pt{ln(12, 5.5, 20, 18.5, 4, 18.5)}, strokes: [][]pt{ln(12, 5.5, 20, 18.5, 4, 18.5, 12, 5.5)}, sw: 4},
 	"up":     {strokes: [][]pt{ln(6, 15, 12, 9, 18, 15)}, sw: 2.4},
 	"down":   {strokes: [][]pt{ln(6, 9, 12, 15, 18, 9)}, sw: 2.4},

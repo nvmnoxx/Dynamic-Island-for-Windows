@@ -201,52 +201,148 @@ func TestLyricsOnIsland(t *testing.T) {
 	}
 }
 
-// Kółko nad kropkami przełącza strony po kolei; na końcach się zatrzymuje.
+// Kropki stron pojawiają się dopiero po najechaniu; kliknięcie kropki przełącza stronę, kółko już nie.
 func TestNavDots(t *testing.T) {
 	is, _ := mk()
 	at := run(is, base, .5)
 	is.mouse(0, 20)
-	is.openPage(pgMedia)
+	is.openPage(pgTimer)
 	at = run(is, at, 1)
-	// kursor na brzegu paska, między kropkami: strona zmienia wysokość, więc pasek szukamy za każdym razem
-	overBar := func() {
+	if is.navA.v != 0 {
+		t.Fatal("kropki widać bez najechania", is.navA.v)
+	}
+	zoneOf := func(id string, arg int) zone {
 		t.Helper()
 		frame(is, 1.5)
 		for _, z := range is.zones {
-			if z.id == "navbar" {
-				is.mouse(z.x+3, z.y+z.h/2)
-				return
+			if z.id == id && z.arg == arg {
+				return z
 			}
 		}
-		t.Fatal("brak paska kropek")
+		t.Fatalf("brak strefy %s/%d", id, arg)
+		return zone{}
 	}
-	nav := is.navPages()
-	for k := 1; k < len(nav)+2; k++ {
-		overBar()
-		is.wheel(-1)
-		at = run(is, at, .4)
-		if want := nav[min(k, len(nav)-1)]; is.cfg.Page != want {
-			t.Fatal("w dół: następna strona", k, is.cfg.Page, want)
-		}
-	}
-	overBar()
-	is.wheel(2)
-	if is.cfg.Page != nav[len(nav)-3] {
-		t.Fatal("w górę o dwie", is.cfg.Page)
-	}
+	bar := zoneOf("navbar", 0)
+	is.mouse(bar.x+3, bar.y+bar.h/2) // brzeg paska, między kropkami
 	at = run(is, at, .4)
+	frame(is, 1.5)
+	at = run(is, at, .4)
+	if is.navA.v < 99 {
+		t.Fatal("kropki nie pojawiły się po najechaniu", is.navA.v)
+	}
+	is.wheel(-1)
+	at = run(is, at, .3)
+	if is.cfg.Page != pgTimer {
+		t.Fatal("kółko nad kropkami zmieniło stronę", is.cfg.Page)
+	}
 	at = hit(t, is, at, "nav", pgAlarm)
 	if is.cfg.Page != pgAlarm {
 		t.Fatal("kliknięta kropka", is.cfg.Page)
 	}
-	// nad stroną muzyki kółko dalej zmienia głośność, a nie stronę
-	is.openPage(pgMedia)
-	is.setMedia(sampleMedia())
-	run(is, at, .5)
-	is.mouse(0, is.y.v+hdrH+60)
-	is.wheel(-1)
-	if is.cfg.Page != pgMedia {
-		t.Fatal("kółko nad muzyką zmieniło stronę")
+	is.mouse(0, is.y.v+is.hdr()+40)
+	frame(is, 1.5)
+	run(is, at, .6)
+	if is.navA.v != 0 {
+		t.Fatal("kropki zostały po odjechaniu", is.navA.v)
+	}
+}
+
+// Boki wyspy: strzałka po najechaniu, kliknięcie przechodzi o stronę, przeciągnięcie przewija jak na telefonie.
+func TestSideArrows(t *testing.T) {
+	is, _ := mk()
+	at := run(is, base, .5)
+	is.mouse(0, 20)
+	nav := is.navPages()
+	is.openPage(nav[0])
+	at = run(is, at, 1)
+	frame(is, 1.5)
+	sides := func() (l, r *zone) {
+		frame(is, 1.5)
+		for i := range is.zones {
+			if z := is.zones[i]; z.id == "side" {
+				if z.arg < 0 {
+					l = &z
+				} else {
+					r = &z
+				}
+			}
+		}
+		return
+	}
+	if l, r := sides(); l != nil || r == nil {
+		t.Fatal("pierwsza strona: tylko strzałka w prawo", l, r)
+	}
+	_, r := sides()
+	is.mouse(r.x+r.w/2, r.y+r.h/2)
+	at = run(is, at, .4)
+	if is.sideA[1].v < 99 || is.sideA[0].v != 0 {
+		t.Fatal("strzałka po najechaniu na prawy bok", is.sideA[0].v, is.sideA[1].v)
+	}
+	at = hit(t, is, at, "side", 1)
+	if is.cfg.Page != nav[1] {
+		t.Fatal("kliknięta strzałka", is.cfg.Page)
+	}
+	drag := func(arg int, dx float32) {
+		t.Helper()
+		l, r := sides()
+		z := r
+		if arg < 0 {
+			z = l
+		}
+		is.mouse(z.x+z.w/2, z.y+z.h/2)
+		frame(is, 1.5)
+		is.press()
+		is.mouse(z.x+z.w/2+dx/2, z.y+z.h/2)
+		at = run(is, at, .1)
+		frame(is, 1.5)
+		is.mouse(z.x+z.w/2+dx, z.y+z.h/2)
+		is.release()
+		at = run(is, at, .6)
+	}
+	drag(1, -80) // za prawy bok w lewo: następna strona
+	if is.cfg.Page != nav[2] {
+		t.Fatal("przeciągnięcie w lewo", is.cfg.Page)
+	}
+	drag(-1, 80) // za lewy bok w prawo: poprzednia
+	if is.cfg.Page != nav[1] {
+		t.Fatal("przeciągnięcie w prawo", is.cfg.Page)
+	}
+	drag(1, -20) // za krótko: zostaje
+	if is.cfg.Page != nav[1] || is.dragSide != 0 || is.dragging {
+		t.Fatal("krótkie przeciągnięcie", is.cfg.Page)
+	}
+	is.openPage(pgSettings)
+	at = run(is, at, 1)
+	if l, r := sides(); l == nil || r != nil {
+		t.Fatal("ostatnia strona: tylko strzałka w lewo")
+	}
+}
+
+// Zegar można całkiem ukryć: znika z paska na górze, a bez baterii znika cały pasek.
+func TestHideClock(t *testing.T) {
+	is, _ := mk()
+	at := run(is, base, .5)
+	is.mouse(0, 20)
+	is.setTab = tabGeneral
+	is.openPage(pgSettings)
+	at = run(is, at, 1)
+	h := is.fullH(pgSettings)
+	at = hit(t, is, at, "opt", 6)
+	if !is.cfg.NoClock || is.hdr() != 0 || is.fullH(pgSettings) >= h {
+		t.Fatal("ukryty zegar", is.cfg.NoClock, is.hdr())
+	}
+	is.setBattery(battery{ok: true, pct: .5})
+	if is.hdr() == 0 {
+		t.Fatal("bateria zostaje na górze")
+	}
+	hit(t, is, at, "opt", 6)
+	if is.cfg.NoClock {
+		t.Fatal("ponowne włączenie")
+	}
+	is.cfg.Look.Notch = true // w stylu Notch pasek jest niższy niż w stylu Wyspa
+	run(is, at, 2)
+	if is.hdr() >= hdrMax {
+		t.Fatal("notch", is.hdr())
 	}
 }
 

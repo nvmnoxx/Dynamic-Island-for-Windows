@@ -185,6 +185,19 @@ func main() {
 			is.lyricsResult(lyricsKey(is.media), sampleLyrics(), nil)
 			page(is, pgMedia)
 		},
+		"10f_plyrlight": func(is *island) {
+			med(is)
+			is.cfg.Look.Bg, is.cfg.Lyrics = "F2F2F7", true
+			is.lyricsResult(lyricsKey(is.media), sampleLyrics(), nil)
+			page(is, pgMedia)
+		},
+		"10g_plyrnotch": func(is *island) {
+			notch(is)
+			med(is)
+			is.cfg.Lyrics = true
+			is.lyricsResult(lyricsKey(is.media), sampleLyrics(), nil)
+			page(is, pgMedia)
+		},
 		"10c_plyrload": func(is *island) { med(is); is.cfg.Lyrics = true; page(is, pgMedia) },
 		"10d_plyrnone": func(is *island) {
 			med(is)
@@ -205,6 +218,21 @@ func main() {
 		},
 		"1a_batt":    func(is *island) { is.setBattery(battery{ok: true, pct: .64}); med(is); page(is, pgMedia) },
 		"1b_battchg": func(is *island) { is.setBattery(battery{ok: true, pct: .3, charging: true}); page(is, pgTimer) },
+		"1d_nav": func(is *island) {
+			page(is, pgTimer)
+			run(is, base, .6)
+			frame(is, 1.5)
+			is.mouse(0, is.y.v+is.fullH(pgTimer)-navH/2)
+			frame(is, 1.5)
+		},
+		"1e_side": func(is *island) {
+			med(is)
+			page(is, pgMedia)
+			run(is, base, .6)
+			is.mouse(pageW/2-8, is.y.v+is.hdr()+70)
+		},
+		"1f_noclock":  func(is *island) { is.setBattery(battery{}); is.cfg.NoClock = true; page(is, pgTimer) },
+		"1g_noclockb": func(is *island) { is.cfg.NoClock = true; is.cfg.Timer.start(is.now - 90000); page(is, pgTimer) },
 		"1c_battlow": func(is *island) {
 			is.setBattery(battery{ok: true, pct: .09})
 			is.cfg.Timer.start(is.now - 90000)
