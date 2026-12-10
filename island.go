@@ -55,6 +55,7 @@ type notif struct {
 	Glyph                     string    // ikona dla komunikatów wyspy
 	URI                       string
 	Update                    string // wersja, którą można zainstalować z tego banera
+	Kind                      string // własne banery z przyciskami: "water" (przypomnienie o wodzie)
 }
 
 type platform interface {
@@ -124,6 +125,7 @@ type config struct {
 	Lang      string     `json:"jezyk"` // "" angielski, "pl" polski
 	Tabs      []tabItem  `json:"katalogi"`
 	Todo      []task     `json:"zadania"`
+	Water     water      `json:"woda"`
 	Lyrics    bool       `json:"napisy"`     // napisy do muzyki z LRCLIB
 	NoClock   bool       `json:"bez_zegara"` // data i godzina ukryte
 
@@ -262,6 +264,7 @@ type island struct {
 	todoOn                     bool    // trwa wpisywanie zadania
 	tscroll                    int     // pierwsze widoczne zadanie
 	todoDay                    int     // dzień roku, dla którego posprzątano zrobione zadania
+	wSet                       bool    // na stronie wody zamiast wykresu widać ustawienia
 	ascroll                    int
 	dragSl                     int // przeciągany suwak ustawień (numer+1)
 	slVal                      float32
@@ -328,6 +331,7 @@ func newIsland(p platform, cfg config) *island {
 	is.cfg.Timer.Set = min(is.cfg.Timer.Set, maxTimer)
 	is.rul.v = float32(is.cfg.Timer.Set) / 60 * tickGap
 	is.cfg.Look.fix()
+	is.cfg.Water.fix()
 	is.fixTabs()
 	is.setTab = tabGeneral
 	is.lbl.kind = "label"
@@ -525,6 +529,7 @@ func (is *island) tick(t time.Time, dt float32) {
 		is.stopRing()
 	}
 	is.tickUpdate()
+	is.tickWater()
 	if is.banner != nil {
 		if is.hover && !is.banner.Sticky {
 			is.bannerUntil = max(is.bannerUntil, now+1500)
@@ -1292,6 +1297,8 @@ func (is *island) click(id string, arg int) {
 	switch id {
 	case "todocheck", "tododel", "todoadd":
 		is.clickTodo(id, arg)
+	case "wdrink", "wsnooze", "won", "wset", "wgoal", "wglass", "wevery", "wundo":
+		is.clickWater(id, arg)
 	case "expand":
 		is.expand()
 	case "bubble":
@@ -1441,6 +1448,10 @@ func (is *island) click(id string, arg int) {
 			is.closeBanner()
 			is.setTab, is.stay = tabUpdates, now+2000
 			is.openPage(pgSettings)
+		} else if n != nil && n.Kind == "water" {
+			is.closeBanner()
+			is.stay = now + 2000
+			is.openPage(pgWater)
 		} else if n != nil {
 			if n.Own {
 				if n.URI != "" {

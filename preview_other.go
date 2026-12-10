@@ -264,6 +264,21 @@ func main() {
 			is.typed("Call the dentist")
 		},
 		"1n_todoempty": func(is *island) { page(is, pgTodo) },
+		"1o_water": func(is *island) {
+			sampleWater(is)
+			page(is, pgWater)
+		},
+		"1p_waterset": func(is *island) {
+			sampleWater(is)
+			page(is, pgWater)
+			is.click("wset", 0)
+		},
+		"1q_waterbanner": func(is *island) {
+			sampleWater(is)
+			is.cfg.Water.Drinks = is.cfg.Water.Drinks[:3] // ostatnia szklanka ponad godzinę temu
+			is.cfg.Water.Asked = is.now - 2*3600000
+			is.tickWater()
+		},
 		"1d_nav": func(is *island) {
 			is.cfg.Look.Dots = true
 			page(is, pgTimer)
@@ -605,6 +620,15 @@ func main() {
 }
 
 // sampleRelease: wydanie zawsze nowsze od programu, inaczej podgląd nie pokaże banera.
+// sampleWater: dzisiejsze szklanki w ostatnich godzinach (1,1 l z 1,5 l), przypomnienia włączone.
+func sampleWater(is *island) {
+	w := is.waterToday()
+	w.On, w.Asked = true, is.now-40*60000
+	for i, ml := range []int{250, 250, 200, 150, 250} {
+		w.Drinks = append(w.Drinks, drink{At: is.now - int64(5-i)*3600000 + 600000, Ml: ml})
+	}
+}
+
 // sampleTasks: przykładowa lista zadań (trzy z pięciu zrobione).
 func sampleTasks(now int64) []task {
 	return []task{{"Finish the report", true, now}, {"Reply to client emails", true, now}, {"Water the plants", true, now},

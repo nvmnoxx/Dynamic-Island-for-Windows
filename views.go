@@ -383,6 +383,8 @@ func (is *island) pageH(p int) float32 {
 		return 172
 	case pgTodo:
 		return is.todoPageH()
+	case pgWater:
+		return is.waterPageH()
 	case pgSettings:
 		if is.setTab == tabGeneral {
 			return 407 + 34*float32(len(is.cfg.Tabs)-5)
@@ -485,6 +487,8 @@ func (is *island) pageWidth(p int) float32 {
 		return pageW + lyrW
 	case p == pgTodo:
 		return todoW
+	case p == pgWater:
+		return waterW
 	}
 	return pageW
 }
@@ -578,6 +582,8 @@ func (is *island) drawBody(c *canvas, q int, off float32, px, py int) {
 		is.pageSettings(c)
 	case pgTodo:
 		is.pageTodo(c)
+	case pgWater:
+		is.pageWater(c)
 	}
 }
 
@@ -1305,6 +1311,8 @@ func (is *island) drawBanner(c *canvas, n *notif) {
 	}
 	switch {
 	case bs != nil:
+	case n.Kind == "water":
+		bs = []b{{tr("Drink"), "wdrink", 1}, {tr("In 15 min"), "wsnooze", 0}}
 	case n.Update != "":
 		is.updBanner(c, y)
 		return
