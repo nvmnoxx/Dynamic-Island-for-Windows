@@ -1,0 +1,65 @@
+# Dynamic Island for Windows: notatki dla Claude
+
+Widget w stylu Dynamic Island dla Windows 11: muzyka, powiadomienia z szybkimi odpowiedziami (także dokładne odpowiedzi na Discordzie), minutnik, stoper, alarmy. Jeden przenośny `Dynamic Island.exe`, czysty Go bez zewnętrznych bibliotek. Opis dla użytkowników jest w `README.md`.
+
+## Jak pracować z autorem
+
+- Rozmawiaj po polsku, zwięźle i konkretnie. Autor podpisuje się jako **noxxy**.
+- Autor sam testuje `.exe` na swoim Windows 11. W chmurze nie da się go uruchomić (nie ma Windows ani Wine), więc mów to wprost i nigdy nie pisz, że coś sprawdzono na Windows.
+- Po każdej zmianie: gofmt, vet, testy, podgląd PNG zmienionych widoków (obejrzyj je), build `.exe`. Na końcu krótko napisz, co się zmieniło i jak tego używać.
+- Instrukcja aktualizacji dla autora: prawy przycisk na wyspie → „Zamknij Dynamic Island”, podmień `Dynamic Island.exe`, uruchom ponownie. Ustawienia zostają.
+- Pliki `.exe` nie trafiają do repozytorium (`.gitignore`). Gotowy program idzie do GitHub Releases.
+
+## Zasady, których nie wolno złamać
+
+- **Prywatność autora:** nigdzie nie wpisuj jego prawdziwego imienia ani nazwiska: kod, komentarze, testy i dane testowe, README, zrzuty, opisy wydań, wiadomości commitów, nazwy gałęzi. W testach używaj neutralnych nazw (np. `tester`, `Ola`, `Kuba`). Autor to wyłącznie **noxxy** (`appAuthor`), stopka w ustawieniach: `Dynamic Island <wersja> · Created by noxxy`.
+- **Autorstwo w README:** sekcja *Author* mówi, że autorem jest noxxy, a program powstał z pomocą Claude. Ma zostać.
+- **Wydania:** podnieś `appVersion` w `island.go` oraz wersje w `wyspa.rc` i `wyspa.manifest`, otaguj `v` + `appVersion` i dołącz `.exe` zbudowany z tego tagu. Przed wgraniem sprawdź, że plik to nowa wersja (inny SHA-256 niż poprzednie wydanie, nowe teksty w środku): wydanie ze starym `.exe` sprawia, że aktualizator w kółko proponuje tę samą wersję.
+- **Nazwa repozytorium** `nvmnoxx/Dynamic-Island-for-Windows` jest wpisana w aktualizator (`updRepo`), który przyjmuje tylko pliki spod tego adresu. Zmiana nazwy repo odcina zainstalowane kopie od aktualizacji.
+- **Discord:** odpowiedź nigdy nie może trafić w losowe miejsce. Wysyłaj sama tylko z dowodem, że okno to właściwy kanał: zgodny kanał z RPC albo świeże kliknięcie powiadomienia z potwierdzoną zmianą tytułu okna. Bez dowodu: na serwerze odmów od razu, w prywatnej rozmowie tylko wklej tekst, a Enter naciska użytkownik. Nie używaj ponownie starych elementów UIA powiadomień. Nigdy nie proś o Client Secret. Jest przechowywany zaszyfrowany (DPAPI) w `discord.dat`.
+- **Bez zewnętrznych bibliotek:** tylko biblioteka standardowa Go, COM/WinRT przez `syscall.SyscallN`, własny renderer i parser TTF.
+- **Teksty:** w kodzie po angielsku w `tr("…")`, polskie tłumaczenie w mapie `pl` w `lang.go`. `TestTranslations` wymaga wpisu dla każdego `tr`.
+- **Kolory:** tylko globale ustawiane w `look.apply()` (`orange` = akcent, `white`, `gray`, `soft`, `bgCol` itd.). Pierwszy akcent (`FF9F0A`) zachowuje domyślny wielokolorowy wygląd, każdy inny koloruje wszystko (`TestAccentEverywhere`).
+- **Klikalne elementy** zawsze przez `is.zone(...)`, wtedy kursor zmienia się w łapkę (`TestHandCursor`).
+- **Logi** nie mogą zawierać treści wiadomości (używaj `shape()`).
+- **Nazwa** „Dynamic Island” to znak towarowy Apple. Autor na razie ją zostawia, ale planuje zmianę. Zastrzeżenie „Not affiliated with Apple” w README musi zostać. Przy zmianie nazwy przenieś ustawienia ze starego folderu `%APPDATA%\Dynamic Island`.
+- Komentarze w kodzie piszemy po polsku.
+
+## Polecenia
+
+```sh
+gofmt -w *.go
+GOOS=windows go vet . && go vet . && go test .     # testy działają tylko poza Windows (tag !windows)
+go run . /tmp/prev            # każdy widok jako PNG (skala 1.5)
+go run . /tmp/prev 1.5 pl     # po polsku, zegar z sekundami
+PREVIEW_FLAT=1 go run . /tmp/prev   # jednolite tło, do zrzutów w docs/
+GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -H windowsgui" -o "Dynamic Island.exe" .
+```
+
+Nowe widoki dodawaj też jako scenę podglądu w `preview_other.go` (mapa nazw scen → funkcja).
+
+## Budowa
+
+Model i widoki nie zależą od platformy (`island`). Interfejs `platform` ma dwie implementacje: `app` (Windows, `*_windows.go`) i `nop` (podgląd i testy, `preview_other.go`). Widoki są w trybie natychmiastowym: `is.zone(x, y, w, h, id, arg)` zwraca najechanie, kliknięcia obsługuje `is.click(id, arg)`, przeciąganie `press/drag/release`, kółko `wheel`. Animacje to sprężyny `spring{v, vel, to}` krokowane w `tick` i wpisane w `wait()`.
+
+- `island.go`: model, `tick`, kliknięcia, kółko, odpowiedzi, wyciszanie, parowanie z Discordem, głośność (polecenia numerowane `volSeq`/`volPend`, odczyt z systemu zawsze wygrywa)
+- `views.go`: strony i ich wysokości (`pageH`), rysowanie wyspy z rozmytym tłem
+- `look.go`: wygląd, suwaki, zakładki ustawień, stopka z autorem, styl Wyspa/Notch (`Look.Notch`, wklęsłe „uszy” `notchEar`)
+- `tabs.go`: zakładka Ogólne, kolejność i widoczność zakładek, alarmy
+- `ruler.go`: minutnik na podziałce (kółko, przeciąganie, limit `maxTimer` = 2:00:00)
+- `laps.go`: przewijany pasek flag stopera; `marquee.go`: przewijanie długiego tytułu utworu (tylko na rozwiniętej karcie)
+- `blur.go`, `blur_windows.go`: rozmyte tło (zrzut ekranu spod wyspy, okno wyłączone z przechwytywania przez `WDA_EXCLUDEFROMCAPTURE`; gdy system odmówi, `noBlur`)
+- `update.go`: aktualizacje z GitHub Releases (najnowsze wydanie, pobranie, kontrola rozmiaru i SHA-256, zakładka Ustawienia → Aktualizacje); `update_windows.go`: sprawdzanie i pobieranie w tle, podmiana `.exe`, ponowne uruchomienie
+- `clocks.go`, `edit.go`, `chat.go`, `discord.go`, `sound.go`, `canvas.go`, `font.go`, `icons.go`, `lang.go`
+- Windows: `main_windows.go` (okno, pętla, czcionki Segoe UI), `winapi_windows.go`, `system_windows.go` (powiadomienia, UIA), `player_windows.go` (SMTC, głośność aplikacji), `reply_windows.go`, `clipboard_windows.go`, `discord_windows.go` (lokalne RPC Discorda)
+- `vt_windows.go`: indeksy vtable i IID, generowane przez `gen_vt.py` z metadanych windows-rs
+- `rsrc_windows_amd64.syso`: ikona i manifest, zbudowane z `wyspa.rc`
+- `prevfonts/`: czcionki tylko do testów i podglądu (licencje obok)
+
+Dane użytkownika: `%APPDATA%\Dynamic Island` (`ustawienia.json`, `discord.dat`, `log.txt`, `crash.txt`). Do diagnozy proś o `log.txt` (menu → otwórz folder z logami).
+
+## Ostatnio zrobione
+
+- 1.1: aktualizacje z GitHuba (sprawdzanie przy starcie i co 6 godzin, aktualizacja jednym kliknięciem, opcjonalnie automatyczna).
+- 1.2: styl Notch (wycięcie przyklejone do górnej krawędzi, druga aktywność jako mały notch obok, animowane przełączanie).
+- Repozytorium przygotowane do publikacji: `main` z wersją 1.2, `.gitignore`, licencja MIT, sekcja *Author* w README, w testach bez prawdziwych imion.

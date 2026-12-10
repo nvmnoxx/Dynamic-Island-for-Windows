@@ -110,8 +110,10 @@ Notes for developers:
 - Updates come from the latest GitHub release. For each release, raise `appVersion` in `island.go` and the versions in `wyspa.rc` and `wyspa.manifest`, tag the release `v` + `appVersion` (for example `v1.2`) and attach the `.exe`. If the tag is newer than the version inside the `.exe`, the program keeps offering the same update.
 - Code comments are in Polish.
 
+## Author
+
+Dynamic Island for Windows is created by **noxxy**. It was built with the help of [Claude](https://claude.ai), an AI assistant by Anthropic.
+
 ## License
 
 See [LICENSE](LICENSE). The fonts in `prevfonts` have their own licenses, listed in [prevfonts/README.md](prevfonts/README.md).
-
-Created by noxxy.

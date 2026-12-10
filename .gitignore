@@ -1,0 +1,10 @@
+# Built program: publish it in GitHub Releases instead of committing it
+*.exe
+
+# Local build and preview folders
+/release-*/
+/dist/
+/preview/
+
+# Intermediate resource file (Go uses rsrc_windows_amd64.syso)
+*.res
