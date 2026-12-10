@@ -253,9 +253,9 @@ func TestWheelPages(t *testing.T) {
 	if is.cfg.Page != nav[1] {
 		t.Fatal("kółko nad okładką", is.cfg.Page)
 	}
-	is.wheel(-1) // gładzik: kolejne zdarzenie tuż po zmianie strony nic nie robi
-	if is.cfg.Page != nav[1] {
-		t.Fatal("dwie strony naraz", is.cfg.Page)
+	is.wheel(-1) // kolejne zdarzenie od razu przełącza dalej, animacja nadąża
+	if is.cfg.Page != nav[2] {
+		t.Fatal("szybkie kręcenie", is.cfg.Page)
 	}
 	at = run(is, at, .5)
 	is.openPage(pgTimer)
@@ -391,5 +391,58 @@ func TestHeaderDate(t *testing.T) {
 	defer polish.Store(false)
 	if longDate(base) != "wt. 8 gru 2026" {
 		t.Fatal(longDate(base))
+	}
+}
+
+// Zmiana strony przesuwa treść w bok: dalsza strona wjeżdża z prawej, strony pośrednie przelatują,
+// a powrót jedzie w drugą stronę. Otwarcie wyspy nie przesuwa niczego.
+func TestPageSlide(t *testing.T) {
+	is, _ := mk()
+	at := run(is, base, .5)
+	is.mouse(0, 20)
+	nav := is.navPages()
+	is.openPage(nav[0])
+	at = run(is, at, .05)
+	if is.slide.v != 0 {
+		t.Fatal("otwarcie wyspy bez przesuwania", is.slide.v)
+	}
+	at = run(is, at, 1)
+	is.openPage(nav[3]) // trzy strony dalej
+	var seen []float32
+	for i := 0; i < 60; i++ {
+		at = run(is, at, 1.0/60)
+		frame(is, 1.5)
+		seen = append(seen, is.slide.v/100)
+	}
+	for i := 1; i < len(seen); i++ {
+		if seen[i] < seen[i-1]-.001 {
+			t.Fatal("cofa się", seen)
+		}
+	}
+	mid := false
+	for _, v := range seen {
+		mid = mid || v > 1.2 && v < 1.8 // przelatuje przez strony pośrednie
+	}
+	if !mid || seen[len(seen)-1] != 3 {
+		t.Fatal("przelot do strony docelowej", seen)
+	}
+	frame(is, 1.5)
+	n := 0
+	for _, z := range is.zones {
+		if z.id != "page" && z.id != "navbar" && z.id != "nav" {
+			n++
+		}
+	}
+	if n == 0 {
+		t.Fatal("po przesunięciu strona docelowa jest klikalna")
+	}
+	is.openPage(nav[1]) // powrót: w drugą stronę
+	at = run(is, at, .08)
+	if v := is.slide.v / 100; v >= 3 || v <= 1 {
+		t.Fatal("powrót", v)
+	}
+	run(is, at, 1)
+	if is.slide.v != 100 {
+		t.Fatal("na miejscu", is.slide.v)
 	}
 }

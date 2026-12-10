@@ -154,6 +154,7 @@ var (
 	pStrBuffer      = combase.NewProc("WindowsGetStringRawBuffer")
 	pCoInitializeEx = ole32.NewProc("CoInitializeEx")
 	pCoUninitialize = ole32.NewProc("CoUninitialize")
+	pCoTaskMemFree  = ole32.NewProc("CoTaskMemFree")
 	pCoCreate       = ole32.NewProc("CoCreateInstance")
 	pSysStringLen   = oleaut32.NewProc("SysStringLen")
 	pSysFreeString  = oleaut32.NewProc("SysFreeString")

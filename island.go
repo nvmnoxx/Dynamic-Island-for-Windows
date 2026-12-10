@@ -205,6 +205,7 @@ type island struct {
 	mediaSeen     bool // coś grało od startu programu
 	peekUntil     int64
 	peak          float32
+	bass          float32 // siła uderzenia basu (125 Hz) 0..1: gradient przy napisach pulsuje w rytm
 	bars          [5]float32
 
 	notifs      []*notif
@@ -269,7 +270,7 @@ type island struct {
 	autoOn                     bool
 	navA                       spring // widoczność kropek stron (x100)
 	navHot                     bool   // kursor nad paskiem kropek
-	wheelAt                    int64  // ostatnia zmiana strony kółkiem
+	slide                      spring // położenie w kolejności stron (x100), przesuwanie przy zmianie strony
 
 	ring      string // "", "timer", "alarm"
 	ringAlarm int
@@ -586,6 +587,7 @@ func (is *island) tick(t time.Time, dt float32) {
 	is.glow.step(dt, 200, 28)
 	is.rollTitle(dt)
 	is.tickNav(dt)
+	is.tickSlide(dt)
 	is.tickLyrics()
 	is.stepLyrics(dt)
 	is.rul.to = float32(is.cfg.Timer.Set) / 60 * tickGap
@@ -638,7 +640,7 @@ func (is *island) tick(t time.Time, dt float32) {
 
 // wait zwraca, ile ms można odczekać do następnej klatki (0 = pełna płynność).
 func (is *island) wait() int {
-	for _, s := range []*spring{&is.w, &is.h, &is.y, &is.r, &is.bub, &is.peek, &is.glow, &is.volMix, &is.zoom, &is.pos, &is.nt, &is.rul, &is.laps, &is.lyr.y, &is.navA} {
+	for _, s := range []*spring{&is.w, &is.h, &is.y, &is.r, &is.bub, &is.peek, &is.glow, &is.volMix, &is.zoom, &is.pos, &is.nt, &is.rul, &is.laps, &is.lyr.y, &is.navA, &is.slide} {
 		if !s.still() {
 			return 0
 		}
@@ -1867,9 +1869,8 @@ func (is *island) wheel(d int) {
 	k := is.key
 	if k.kind == vPage {
 		// kółko zmienia stronę, chyba że kursor jest nad czymś, co samo używa kółka
-		if !is.wheelPage(d) && is.now-is.wheelAt > 250 {
-			is.wheelAt = is.now // gładzik sypie zdarzeniami: najwyżej jedna strona na raz
-			is.navStep(-d)      // w dół: następna strona
+		if !is.wheelPage(d) {
+			is.navStep(-d) // w dół: następna strona; animacja nadąża za kolejnymi zmianami
 		}
 		return
 	}
@@ -1972,4 +1973,15 @@ func (is *island) tickNav(dt float32) {
 		is.navA.to = 100
 	}
 	is.navA.step(dt, 400, 40)
+}
+
+// tickSlide: położenie w kolejności stron goni bieżącą stronę; przy otwieraniu wyspy od razu na miejscu.
+func (is *island) tickSlide(dt float32) {
+	at, _ := is.navAt()
+	is.slide.to = float32(at) * 100
+	if is.key.kind != vPage || is.oldKey.kind != vPage && is.fade < .05 {
+		is.slide.v, is.slide.vel = is.slide.to, 0
+		return
+	}
+	is.slide.step(dt, 190, 27) // krytyczne tłumienie: szybko, bez odbicia
 }

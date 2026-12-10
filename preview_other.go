@@ -204,6 +204,13 @@ func main() {
 			is.lyricsResult(lyricsKey(is.media), sampleLyrics(), nil)
 			page(is, pgMedia)
 		},
+		"10i_plyrbass": func(is *island) { // uderzenie basu: gradient jaśniejszy
+			med(is)
+			is.cfg.Lyrics = true
+			is.lyricsResult(lyricsKey(is.media), sampleLyrics(), nil)
+			page(is, pgMedia)
+			is.bass = 1
+		},
 		"10f_plyrlight": func(is *island) {
 			med(is)
 			is.cfg.Look.Bg, is.cfg.Lyrics = "F2F2F7", true

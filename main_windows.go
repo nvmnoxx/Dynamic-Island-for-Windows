@@ -730,6 +730,7 @@ func main() {
 
 	worker("music", func() { mediaWorker(a.post) })
 	worker("audio", meterWorker)
+	worker("bass", bassWorker)
 	worker("blur", blurWorker)
 	worker("volume", func() { volWorker(a.post) })
 	worker("slider", sliderWorker)
@@ -796,6 +797,8 @@ func (a *app) loop() {
 			pSetWindowPos.Call(a.hwnd, ^uintptr(0), 0, 0, 0, 0, 1|2|0x10|0x200)
 		}
 		a.is.peak = math.Float32frombits(peakBits.Load())
+		a.is.bass = math.Float32frombits(bassBits.Load())
+		bassWant.Store(a.is.key == viewKey{vPage, pgMedia} && a.is.lyricsShown())
 		a.is.mouse(a.cursor())
 		a.is.tick(now, dt)
 		if on := (a.is.key == viewKey{vPage, pgMedia}); on != mediaPage.Load() {
