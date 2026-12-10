@@ -121,6 +121,7 @@ var pl = map[string]string{
 	"Feels like": "Odczuwalna", "Humidity": "Wilgotność", "Wind": "Wiatr", "Air": "Powietrze", "Updated %s · Open-Meteo": "Zaktualizowano %s · Open-Meteo",
 	"Now": "Teraz", "City, e.g. Warsaw": "Miasto, np. Warszawa", "Searching…": "Szukam…", "Couldn't search. Check your internet connection.": "Nie udało się wyszukać. Sprawdź połączenie z internetem.",
 	"No city with that name.": "Nie ma miasta o tej nazwie.", "Type a city and press Enter.": "Wpisz miasto i naciśnij Enter.",
+	"Incoming call": "Połączenie przychodzące", "Accept": "Odbierz", "Decline": "Odrzuć",
 	"Show the clock": "Pokazuj zegar",
 	msgAdmin:         "Folder programu wymaga zgody administratora. Kliknij Spróbuj ponownie i zezwól.",
 	msgBlock:         "Antywirus zablokował nową wersję. Pobierz ją z GitHuba.",

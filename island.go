@@ -55,7 +55,7 @@ type notif struct {
 	Glyph                     string    // ikona dla komunikatów wyspy
 	URI                       string
 	Update                    string // wersja, którą można zainstalować z tego banera
-	Kind                      string // własne banery z przyciskami: "water" (przypomnienie o wodzie)
+	Kind                      string // własne banery z przyciskami: "water" (przypomnienie o wodzie), "call" (połączenie)
 }
 
 type platform interface {
@@ -80,6 +80,7 @@ type platform interface {
 	Lyrics(q lyricsQuery)                  // tekst piosenki z LRCLIB; wynik wraca przez lyricsResult
 	Weather(lat, lon float64)              // pogoda z Open-Meteo; wynik wraca przez weatherResult
 	FindCity(name string)                  // wyszukiwanie miasta; wynik wraca przez cityResult
+	Call(action string)                    // połączenie na Discordzie: "accept" albo "decline" w okienku Discorda
 	CheckUpdate()                          // wynik wraca przez updateResult
 	InstallUpdate(r *ghRelease, user bool) // pobiera i podmienia plik programu: updateProgress, updateReady albo updateFailed; user = kliknięte
 	Restart()                              // uruchamia program od nowa (po aktualizacji)
@@ -276,6 +277,7 @@ type island struct {
 	cities                     []city
 	cityBusy, cityErr          bool
 	cityNone                   bool
+	callIgnored                bool // użytkownik zignorował trwające połączenie: baner nie wraca
 	ascroll                    int
 	dragSl                     int // przeciągany suwak ustawień (numer+1)
 	slVal                      float32
@@ -1319,6 +1321,8 @@ func (is *island) click(id string, arg int) {
 		is.clickWater(id, arg)
 	case "wxcity", "wxpick", "wxrefresh":
 		is.clickWeather(id, arg)
+	case "caccept", "cdecline", "cignore":
+		is.clickCall(id)
 	case "expand":
 		is.expand()
 	case "bubble":

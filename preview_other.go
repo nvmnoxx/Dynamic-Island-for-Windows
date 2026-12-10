@@ -43,6 +43,7 @@ func (n *nop) Autostart(set, on bool) bool           { return on }
 func (n *nop) Lyrics(q lyricsQuery)                  { n.log = append(n.log, "lyrics:"+q.Title) }
 func (n *nop) Weather(lat, lon float64)              { n.log = append(n.log, "weather") }
 func (n *nop) FindCity(name string)                  { n.log = append(n.log, "city:"+name) }
+func (n *nop) Call(action string)                    { n.log = append(n.log, "call:"+action) }
 func (n *nop) CheckUpdate()                          { n.log = append(n.log, "upd:check") }
 func (n *nop) InstallUpdate(r *ghRelease, user bool) { n.log = append(n.log, "upd:get:"+r.Ver) }
 func (n *nop) Restart()                              { n.log = append(n.log, "restart") }
@@ -295,6 +296,7 @@ func main() {
 			is.cities = []city{{"Kraków", "Małopolskie, Polska", 50, 20}, {"Krakow", "Wisconsin, USA", 44, -88}}
 		},
 		"1t_wxnone": func(is *island) { page(is, pgWeather) },
+		"1u_call":   func(is *island) { is.callState(true, "Ola") },
 		"1d_nav": func(is *island) {
 			is.cfg.Look.Dots = true
 			page(is, pgTimer)

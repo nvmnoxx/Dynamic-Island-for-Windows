@@ -244,7 +244,15 @@ func TestAccentEverywhere(t *testing.T) {
 			is.cfg.MuteUntil = -1
 			is.openPage(pgNotif)
 		},
-		"navdot":  func(is *island) { is.openPage(pgTimer); is.addNotif(&notif{ID: 1, AppName: "A", Title: "T"}, false) },
+		"navdot": func(is *island) { is.openPage(pgTimer); is.addNotif(&notif{ID: 1, AppName: "A", Title: "T"}, false) },
+		"charge": func(is *island) {
+			is.setBattery(battery{ok: true, pct: .7})
+			is.setBattery(battery{ok: true, pct: .7, charging: true})
+		},
+		"water":   func(is *island) { sampleWater(is); is.openPage(pgWater) },
+		"todo":    func(is *island) { is.cfg.Todo = sampleTasks(is.now); is.openPage(pgTodo) },
+		"weather": func(is *island) { is.cfg.Weather.City = "X"; is.wx = sampleWeather(is.now); is.openPage(pgWeather) },
+		"call":    func(is *island) { is.callState(true, "Ola") },
 		"battery": func(is *island) { is.setBattery(battery{ok: true, pct: .5, charging: true}); is.openPage(pgTimer) },
 		"battlow": func(is *island) {
 			is.setBattery(battery{ok: true, pct: .1})

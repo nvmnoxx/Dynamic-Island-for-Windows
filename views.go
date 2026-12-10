@@ -1321,6 +1321,9 @@ func (is *island) drawBanner(c *canvas, n *notif) {
 	case bs != nil:
 	case n.Kind == "water":
 		bs = []b{{tr("Drink"), "wdrink", 1}, {tr("In 15 min"), "wsnooze", 0}}
+	case n.Kind == "call":
+		is.drawCallButtons(c, y)
+		return
 	case n.Update != "":
 		is.updBanner(c, y)
 		return

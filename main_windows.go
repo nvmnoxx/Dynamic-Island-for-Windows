@@ -756,6 +756,7 @@ func main() {
 	worker("slider", sliderWorker)
 	worker("notifications", func() { notifWorker(a.post) })
 	worker("toasts", func() { toastWorker(a.post) })
+	worker("discord call", func() { callWorker(a.post) })
 
 	startDiscordLink(a.post)
 
