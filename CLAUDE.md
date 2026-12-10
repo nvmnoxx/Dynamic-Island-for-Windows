@@ -14,7 +14,7 @@ Widget w stylu Dynamic Island dla Windows 11: muzyka, powiadomienia z szybkimi o
 
 - **Prywatność autora:** nigdzie nie wpisuj jego prawdziwego imienia ani nazwiska: kod, komentarze, testy i dane testowe, README, zrzuty, opisy wydań, wiadomości commitów, nazwy gałęzi. W testach używaj neutralnych nazw (np. `tester`, `Ola`, `Kuba`). Autor to wyłącznie **noxxy** (`appAuthor`), stopka w ustawieniach: `Dynamic Island <wersja> · Created by noxxy`.
 - **Autorstwo w README:** sekcja *Author* mówi, że autorem jest noxxy, a program powstał z pomocą Claude. Ma zostać.
-- **Wydania:** podnieś `appVersion` w `island.go` oraz wersje w `wyspa.rc` i `wyspa.manifest`, otaguj `v` + `appVersion` i dołącz `.exe` zbudowany z tego tagu. Przed wgraniem sprawdź, że plik to nowa wersja (inny SHA-256 niż poprzednie wydanie, nowe teksty w środku): wydanie ze starym `.exe` sprawia, że aktualizator w kółko proponuje tę samą wersję.
+- **Nowe wersje i wydania:** zawsze według sekcji *Nowa wersja* niżej: nazwy gałęzi, commitów, pull requestów, tagów i wydań mają być spójne z poprzednimi wersjami.
 - **Nazwa repozytorium** `nvmnoxx/Dynamic-Island-for-Windows` jest wpisana w aktualizator (`updRepo`), który przyjmuje tylko pliki spod tego adresu. Zmiana nazwy repo odcina zainstalowane kopie od aktualizacji.
 - **Discord:** odpowiedź nigdy nie może trafić w losowe miejsce. Wysyłaj sama tylko z dowodem, że okno to właściwy kanał: zgodny kanał z RPC albo świeże kliknięcie powiadomienia z potwierdzoną zmianą tytułu okna. Bez dowodu: na serwerze odmów od razu, w prywatnej rozmowie tylko wklej tekst, a Enter naciska użytkownik. Nie używaj ponownie starych elementów UIA powiadomień. Nigdy nie proś o Client Secret. Jest przechowywany zaszyfrowany (DPAPI) w `discord.dat`.
 - **Bez zewnętrznych bibliotek:** tylko biblioteka standardowa Go, COM/WinRT przez `syscall.SyscallN`, własny renderer i parser TTF.
@@ -25,6 +25,19 @@ Widget w stylu Dynamic Island dla Windows 11: muzyka, powiadomienia z szybkimi o
 - **Nazwa** „Dynamic Island” to znak towarowy Apple. Autor na razie ją zostawia, ale planuje zmianę. Zastrzeżenie „Not affiliated with Apple” w README musi zostać. Przy zmianie nazwy przenieś ustawienia ze starego folderu `%APPDATA%\Dynamic Island`.
 - Komentarze w kodzie piszemy po polsku.
 
+## Nowa wersja (przykład: 1.3)
+
+Autor robi każdą wersję na osobnej gałęzi i scala ją do `main` przez pull request. Nazwy mają wyglądać tak samo jak przy 1.1 i 1.2:
+
+1. **Gałąź:** `Dynamic-Island-1.3`, utworzona od aktualnego `main` (w nazwie gałęzi myślniki zamiast spacji). Pracuj i wysyłaj zmiany tylko tam. Jeśli sesja ma przydzieloną gałąź `claude/...`, a autor nie podał gałęzi wersji, zapytaj go, zanim zaczniesz.
+2. **Commity:** tytuł każdego commita to dokładnie `Dynamic Island 1.3`, a co się zmieniło, opisz w treści commita pod tytułem. GitHub pokazuje przy plikach tylko tytuł. Drobne poprawki na `main` między wersjami: tytuł z aktualną wersją, np. `Dynamic Island 1.2`. Pod opisem zostaw `Co-Authored-By: Claude …`, ale nie dodawaj linku `Claude-Session` ani w commitach, ani w opisach pull requestów: autor nie chce go w historii.
+3. **Numery wersji:** `appVersion = "1.3"` w `island.go`; w `wyspa.rc` `FILEVERSION` i `PRODUCTVERSION` `1,3,0,0` oraz `"1.3"` w `FileVersion` i `ProductVersion`; w `wyspa.manifest` `version="1.3.0.0"`. Potem przebuduj `rsrc_windows_amd64.syso` (polecenie niżej). Stopka w ustawieniach bierze wersję z `appVersion`.
+4. **README i zrzuty:** dopisz nowe funkcje do README, a zrzuty w `docs/` odśwież, jeśli zmienił się wygląd (`PREVIEW_FLAT=1`). Sekcja *Author* i zastrzeżenie „Not affiliated with Apple” zostają.
+5. **Pull request** do `main` z tytułem `Dynamic Island 1.3` i listą zmian w opisie. Scala autor: „Create a merge commit” z tytułem `Dynamic Island 1.3`.
+6. **Tag** `v1.3` dopiero na commicie scalającym w `main`. Reguła na GitHubie blokuje przestawianie i usuwanie tagów `v*`, więc tag musi od razu trafić we właściwy commit.
+7. **Wydanie:** tytuł `Dynamic Island 1.3`, opis w stylu poprzednich: zdanie o najważniejszej nowości, lista zmian, „Updating from 1.2: click Update on the island or in Settings → Updates. Your settings stay.”, „Download Dynamic Island.exe below and run it. Requires Windows 11, 64-bit.” i „Not affiliated with Apple.”. Dołącz `Dynamic Island.exe` zbudowany z tagu `v1.3`, zawsze pod tą nazwą, bez numeru wersji: README odsyła do tej nazwy, a autostart Windows zapisuje pełną ścieżkę do pliku. Przed wgraniem sprawdź, że plik to nowa wersja (inny SHA-256 niż poprzednie wydanie, nowe teksty w środku): wydanie ze starym `.exe` sprawia, że aktualizator w kółko proponuje tę samą wersję. Jeśli nie możesz sam utworzyć tagu albo wydania, przygotuj autorowi `.exe` i gotowy opis do wklejenia.
+8. Po scaleniu gałąź `Dynamic-Island-1.3` można usunąć.
+
 ## Polecenia
 
 ```sh
@@ -34,6 +47,7 @@ go run . /tmp/prev            # każdy widok jako PNG (skala 1.5)
 go run . /tmp/prev 1.5 pl     # po polsku, zegar z sekundami
 PREVIEW_FLAT=1 go run . /tmp/prev   # jednolite tło, do zrzutów w docs/
 GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -H windowsgui" -o "Dynamic Island.exe" .
+llvm-rc /FO wyspa.res wyspa.rc && llvm-cvtres /MACHINE:X64 /OUT:rsrc_windows_amd64.syso wyspa.res   # po zmianie wyspa.rc, wyspa.manifest lub ikony
 ```
 
 Nowe widoki dodawaj też jako scenę podglądu w `preview_other.go` (mapa nazw scen → funkcja).
