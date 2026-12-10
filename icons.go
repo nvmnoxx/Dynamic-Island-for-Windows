@@ -52,6 +52,60 @@ var bellBody = cat(
 	bez(pt{17.5, 10}, pt{17.5, 13.5}, pt{17.7, 15.3}, pt{19.5, 17}),
 	ln(4.5, 17))
 
+// cloud: obrys chmury (przesunięty i przeskalowany), jak ikona „cloud”.
+func cloud(dx, dy, k float32) []pt {
+	p := cat(arc(7.5, 14.5, 4, 90, 250), arc(12.5, 11, 5.2, 205, 335), arc(17, 14.8, 3.7, 285, 450), ln(7.5, 18.5))
+	for i := range p {
+		p[i] = pt{12 + (p[i].x-12)*k + dx, 12 + (p[i].y-12)*k + dy}
+	}
+	return p
+}
+
+// crescent: sierp księżyca: łuk koła (cx, cy, r) poza kołem (ox, oy, r2) i powrót po brzegu tego drugiego.
+func crescent(cx, cy, r, ox, oy, r2 float64) []pt {
+	in := func(x, y, ax, ay, ar float64) bool { return math.Hypot(x-ax, y-ay) < ar }
+	// zewnętrzny łuk: zaczynamy tuż za wcięciem, żeby punkty szły jednym ciągiem
+	start := 0.0
+	for a := 0.0; a < 360; a += 2 {
+		t, u := a*math.Pi/180, (a+2)*math.Pi/180
+		if in(cx+r*math.Cos(t), cy+r*math.Sin(t), ox, oy, r2) && !in(cx+r*math.Cos(u), cy+r*math.Sin(u), ox, oy, r2) {
+			start = a + 2
+		}
+	}
+	var out []pt
+	for a := start; a < start+360; a += 3 {
+		t := a * math.Pi / 180
+		if x, y := cx+r*math.Cos(t), cy+r*math.Sin(t); !in(x, y, ox, oy, r2) {
+			out = append(out, pt{float32(x), float32(y)})
+		}
+	}
+	// wewnętrzny łuk: punkty drugiego koła leżące w pierwszym, od końca zewnętrznego łuku
+	var inner []pt
+	for a := 0.0; a < 360; a += 3 {
+		t := a * math.Pi / 180
+		if x, y := ox+r2*math.Cos(t), oy+r2*math.Sin(t); in(x, y, cx, cy, r) {
+			inner = append(inner, pt{float32(x), float32(y)})
+		}
+	}
+	if n := len(inner); n > 1 && len(out) > 0 {
+		e := out[len(out)-1]
+		d := func(p pt) float64 { return math.Hypot(float64(p.x-e.x), float64(p.y-e.y)) }
+		// koło mogło zacząć się w środku wewnętrznego łuku: obracamy tak, żeby był ciągły
+		for i := 1; i < n; i++ {
+			if math.Hypot(float64(inner[i].x-inner[i-1].x), float64(inner[i].y-inner[i-1].y)) > r2*.2 {
+				inner = append(inner[i:], inner[:i]...)
+				break
+			}
+		}
+		if d(inner[0]) > d(inner[n-1]) {
+			for i, j := 0, n-1; i < j; i, j = i+1, j-1 {
+				inner[i], inner[j] = inner[j], inner[i]
+			}
+		}
+	}
+	return append(out, inner...)
+}
+
 var icons = map[string]*icon{
 	"note": {strokes: [][]pt{ln(9, 17.5, 9, 5.5, 19, 3.5, 19, 15.5), arc(6.5, 17.5, 2.5, 0, 360), arc(16.5, 15.5, 2.5, 0, 360)}},
 	// klepsydra - minutnik
@@ -101,6 +155,17 @@ var icons = map[string]*icon{
 	"drop":  {strokes: [][]pt{cat(bez(pt{12, 3}, pt{12, 3}, pt{5.5, 10}, pt{5.5, 14.5}), arc(12, 14.5, 6.5, 180, 0), bez(pt{18.5, 14.5}, pt{18.5, 10}, pt{12, 3}, pt{12, 3}))}},
 	"todo":  {strokes: [][]pt{arc(5.5, 6.5, 1.8, 0, 360), ln(10, 6.5, 20, 6.5), arc(5.5, 12, 1.8, 0, 360), ln(10, 12, 20, 12), arc(5.5, 17.5, 1.8, 0, 360), ln(10, 17.5, 20, 17.5)}},
 	"cloud": {strokes: [][]pt{cat(arc(7.5, 14.5, 4, 90, 250), arc(12.5, 11, 5.2, 205, 335), arc(17, 14.8, 3.7, 285, 450), ln(7.5, 18.5))}},
+	// pogoda
+	"sun": {strokes: [][]pt{arc(12, 12, 4.6, 0, 360), ln(12, 2.5, 12, 5), ln(12, 19, 12, 21.5), ln(2.5, 12, 5, 12), ln(19, 12, 21.5, 12),
+		ln(5.3, 5.3, 7.1, 7.1), ln(16.9, 16.9, 18.7, 18.7), ln(5.3, 18.7, 7.1, 16.9), ln(16.9, 7.1, 18.7, 5.3)}},
+	"moon":     {fills: [][]pt{crescent(12, 12, 8.2, 16.2, 8.2, 6.6)}},
+	"cloudsun": {strokes: [][]pt{arc(8.5, 8.5, 3.2, 120, 330), ln(8.5, 2.5, 8.5, 3.6), ln(2.5, 8.5, 3.6, 8.5), ln(4.2, 4.2, 5, 5), ln(12.8, 4.2, 12, 5), cloud(3.5, 2.5, .85)}},
+	"rain":     {strokes: [][]pt{cloud(0, -2.5, 1), ln(8.5, 18, 7.5, 21), ln(12.5, 18, 11.5, 21), ln(16.5, 18, 15.5, 21)}},
+	"snow":     {strokes: [][]pt{cloud(0, -2.5, 1), arc(8, 19.5, .7, 0, 360), arc(12, 20.5, .7, 0, 360), arc(16, 19.5, .7, 0, 360)}},
+	"fog":      {strokes: [][]pt{ln(4, 8, 20, 8), ln(3, 12, 21, 12), ln(5, 16, 19, 16), ln(7, 20, 17, 20)}},
+	"storm":    {strokes: [][]pt{cloud(0, -2.5, 1)}, fills: [][]pt{ln(12.5, 15.5, 9.5, 19.5, 11.8, 19.5, 10.8, 23, 14.5, 18.5, 12.2, 18.5, 13.5, 15.5)}},
+	// strzałka położenia (wybrane miasto)
+	"nav": {fills: [][]pt{ln(20, 4, 4, 11, 11, 13, 13, 20)}},
 	// błyskawica: ładowanie baterii
 	"bolt": {fills: [][]pt{ln(13.8, 2.5, 5.5, 13.6, 11.2, 13.6, 10.2, 21.5, 18.5, 10.2, 12.8, 10.2, 13.8, 2.5)}},
 	// dymek z wierszami tekstu: napisy do muzyki

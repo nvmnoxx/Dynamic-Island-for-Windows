@@ -41,6 +41,8 @@ func (n *nop) ReplyCancel(x *notif)                  { n.log = append(n.log, "rc
 func (n *nop) DiscordConnect(id, s string)           { n.log = append(n.log, "dc:"+id) }
 func (n *nop) Autostart(set, on bool) bool           { return on }
 func (n *nop) Lyrics(q lyricsQuery)                  { n.log = append(n.log, "lyrics:"+q.Title) }
+func (n *nop) Weather(lat, lon float64)              { n.log = append(n.log, "weather") }
+func (n *nop) FindCity(name string)                  { n.log = append(n.log, "city:"+name) }
 func (n *nop) CheckUpdate()                          { n.log = append(n.log, "upd:check") }
 func (n *nop) InstallUpdate(r *ghRelease, user bool) { n.log = append(n.log, "upd:get:"+r.Ver) }
 func (n *nop) Restart()                              { n.log = append(n.log, "restart") }
@@ -279,6 +281,20 @@ func main() {
 			is.cfg.Water.Asked = is.now - 2*3600000
 			is.tickWater()
 		},
+		"1r_weather": func(is *island) {
+			is.cfg.Weather = weatherCfg{City: "Warszawa", Region: "Mazowieckie, Polska"}
+			is.wx = sampleWeather(is.now)
+			page(is, pgWeather)
+		},
+		"1s_wxcity": func(is *island) {
+			is.cfg.Weather = weatherCfg{City: "Warszawa"}
+			is.wx = sampleWeather(is.now)
+			page(is, pgWeather)
+			is.click("wxcity", 0)
+			is.typed("Kraków")
+			is.cities = []city{{"Kraków", "Małopolskie, Polska", 50, 20}, {"Krakow", "Wisconsin, USA", 44, -88}}
+		},
+		"1t_wxnone": func(is *island) { page(is, pgWeather) },
 		"1d_nav": func(is *island) {
 			is.cfg.Look.Dots = true
 			page(is, pgTimer)
@@ -627,6 +643,23 @@ func sampleWater(is *island) {
 	for i, ml := range []int{250, 250, 200, 150, 250} {
 		w.Drinks = append(w.Drinks, drink{At: is.now - int64(5-i)*3600000 + 600000, Ml: ml})
 	}
+}
+
+// sampleWeather: zachmurzenie, za kilka godzin deszcz, wieczorem pogodnie.
+func sampleWeather(now int64) *weatherNow {
+	w := &weatherNow{At: now, Temp: 12, Feels: 11, Humidity: 86, Code: 3, Day: true, Wind: 14, WindDir: 45, Min: 7, Max: 15, AQI: 32}
+	h := now / 3600000 * 3600000
+	for i := 0; i < wxHours; i++ {
+		code, rain := 3, []int{10, 20, 70, 90, 80, 50, 30, 15, 10, 0}[i]
+		if rain >= 50 {
+			code = 61
+		}
+		if i >= 8 {
+			code = 0
+		}
+		w.Hours = append(w.Hours, weatherHour{At: h + int64(i)*3600000, Temp: 12 - float64(i)*.45, Rain: rain, Code: code, Day: i < 4})
+	}
+	return w
 }
 
 // sampleTasks: przykładowa lista zadań (trzy z pięciu zrobione).

@@ -385,6 +385,8 @@ func (is *island) pageH(p int) float32 {
 		return is.todoPageH()
 	case pgWater:
 		return is.waterPageH()
+	case pgWeather:
+		return is.weatherPageH()
 	case pgSettings:
 		if is.setTab == tabGeneral {
 			return 407 + 34*float32(len(is.cfg.Tabs)-5)
@@ -448,6 +450,8 @@ func (is *island) pageTop(p int) float32 {
 		return 14 // zakładki ustawień
 	case pgTodo:
 		return 16
+	case pgWeather:
+		return 14
 	}
 	return 20
 }
@@ -489,6 +493,8 @@ func (is *island) pageWidth(p int) float32 {
 		return todoW
 	case p == pgWater:
 		return waterW
+	case p == pgWeather:
+		return weatherW
 	}
 	return pageW
 }
@@ -584,6 +590,8 @@ func (is *island) drawBody(c *canvas, q int, off float32, px, py int) {
 		is.pageTodo(c)
 	case pgWater:
 		is.pageWater(c)
+	case pgWeather:
+		is.pageWeather(c)
 	}
 }
 

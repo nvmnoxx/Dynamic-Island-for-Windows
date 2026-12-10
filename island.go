@@ -78,6 +78,8 @@ type platform interface {
 	DiscordConnect(id, secret string) // puste id = rozłącz
 	Autostart(set, on bool) bool
 	Lyrics(q lyricsQuery)                  // tekst piosenki z LRCLIB; wynik wraca przez lyricsResult
+	Weather(lat, lon float64)              // pogoda z Open-Meteo; wynik wraca przez weatherResult
+	FindCity(name string)                  // wyszukiwanie miasta; wynik wraca przez cityResult
 	CheckUpdate()                          // wynik wraca przez updateResult
 	InstallUpdate(r *ghRelease, user bool) // pobiera i podmienia plik programu: updateProgress, updateReady albo updateFailed; user = kliknięte
 	Restart()                              // uruchamia program od nowa (po aktualizacji)
@@ -126,6 +128,7 @@ type config struct {
 	Tabs      []tabItem  `json:"katalogi"`
 	Todo      []task     `json:"zadania"`
 	Water     water      `json:"woda"`
+	Weather   weatherCfg `json:"pogoda"`
 	Lyrics    bool       `json:"napisy"`     // napisy do muzyki z LRCLIB
 	NoClock   bool       `json:"bez_zegara"` // data i godzina ukryte
 
@@ -265,6 +268,14 @@ type island struct {
 	tscroll                    int     // pierwsze widoczne zadanie
 	todoDay                    int     // dzień roku, dla którego posprzątano zrobione zadania
 	wSet                       bool    // na stronie wody zamiast wykresu widać ustawienia
+	wx                         *weatherNow
+	wxBusy, wxErr              bool
+	wxAsked                    int64
+	cityEd                     editor // wpisywane miasto
+	cityOn                     bool
+	cities                     []city
+	cityBusy, cityErr          bool
+	cityNone                   bool
 	ascroll                    int
 	dragSl                     int // przeciągany suwak ustawień (numer+1)
 	slVal                      float32
@@ -530,6 +541,7 @@ func (is *island) tick(t time.Time, dt float32) {
 	}
 	is.tickUpdate()
 	is.tickWater()
+	is.tickWeather()
 	if is.banner != nil {
 		if is.hover && !is.banner.Sticky {
 			is.bannerUntil = max(is.bannerUntil, now+1500)
@@ -550,7 +562,7 @@ func (is *island) tick(t time.Time, dt float32) {
 		}
 		is.queue = is.queue[1:]
 	}
-	if is.open && !is.hover && !is.dragging && is.tedit == nil && is.hexed == nil && is.dced == 0 && !is.lblOn && !is.todoOn && now-is.leftAt > 700 && now > is.stay {
+	if is.open && !is.hover && !is.dragging && is.tedit == nil && is.hexed == nil && is.dced == 0 && !is.lblOn && !is.todoOn && !is.cityOn && now-is.leftAt > 700 && now > is.stay {
 		is.open = false
 	}
 	if is.tedit != nil && (!is.open || is.cfg.Page != pgTimer) {
@@ -561,6 +573,9 @@ func (is *island) tick(t time.Time, dt float32) {
 	}
 	if is.todoOn && (!is.open || is.cfg.Page != pgTodo) {
 		is.endTodo(true)
+	}
+	if is.cityOn && (!is.open || is.cfg.Page != pgWeather) {
+		is.endCity()
 	}
 	if d := is.t.YearDay(); d != is.todoDay { // nowy dzień: zrobione wczoraj zadania znikają
 		is.todoDay = d
@@ -1294,11 +1309,16 @@ func (is *island) click(id string, arg int) {
 	if id != "todoadd" && id != "todocheck" && id != "tododel" {
 		is.endTodo(true)
 	}
+	if id != "wxcity" && id != "wxpick" {
+		is.endCity()
+	}
 	switch id {
 	case "todocheck", "tododel", "todoadd":
 		is.clickTodo(id, arg)
 	case "wdrink", "wsnooze", "won", "wset", "wgoal", "wglass", "wevery", "wundo":
 		is.clickWater(id, arg)
+	case "wxcity", "wxpick", "wxrefresh":
+		is.clickWeather(id, arg)
 	case "expand":
 		is.expand()
 	case "bubble":
@@ -1696,6 +1716,7 @@ func (is *island) focusLost() {
 	is.endDiscordEdit()
 	is.endLabel()
 	is.endTodo(true)
+	is.endCity()
 }
 
 func (is *island) editor() *editor {
@@ -1704,6 +1725,9 @@ func (is *island) editor() *editor {
 	}
 	if is.todoOn {
 		return &is.todoEd
+	}
+	if is.cityOn {
+		return &is.cityEd
 	}
 	if is.dced != 0 {
 		return []*editor{&is.dc.id, &is.dc.secret}[is.dced-1]
@@ -1740,6 +1764,8 @@ func (is *island) keydown(vk int, ctrl bool) {
 			is.endLabel()
 		} else if is.todoOn {
 			is.endTodo(false)
+		} else if is.cityOn {
+			is.endCity()
 		} else if is.rep != nil {
 			is.replyBack()
 		}
@@ -1760,6 +1786,8 @@ func (is *island) keydown(vk int, ctrl bool) {
 			is.endLabel()
 		} else if is.todoOn {
 			is.addTask() // pole zostaje otwarte na następne zadanie
+		} else if is.cityOn {
+			is.searchCity()
 		} else {
 			is.sendReply()
 		}
