@@ -615,6 +615,21 @@ func replaceOld() {
 	}
 }
 
+// readBattery: stan baterii z Windows; komputer stacjonarny (bez baterii) daje ok = false.
+func readBattery() battery {
+	var s struct { // SYSTEM_POWER_STATUS
+		ac, flag, pct, saver byte
+		life, full           uint32
+	}
+	if r, _, _ := pGetPowerStatus.Call(uintptr(unsafe.Pointer(&s))); r == 0 {
+		return battery{}
+	}
+	if s.flag == 128 || s.flag == 255 || s.pct > 100 { // 128: brak baterii, 255: nieznany stan
+		return battery{}
+	}
+	return battery{ok: true, pct: float32(s.pct) / 100, charging: s.flag&8 != 0 || s.ac == 1}
+}
+
 // kontrola rozmiaru struktury wymaganego przez Windows x64
 var _ [976]byte = [unsafe.Sizeof(notifyIcon{})]byte{}
 
@@ -740,7 +755,7 @@ func (a *app) loop() {
 		priv   uint32
 	}
 	last := time.Now()
-	var fgAt, topAt time.Time
+	var fgAt, topAt, battAt time.Time
 	for {
 		for {
 			r, _, _ := pPeekMessage.Call(uintptr(unsafe.Pointer(&msg)), 0, 0, 0, 1)
@@ -771,6 +786,10 @@ func (a *app) loop() {
 		if now.Sub(fgAt) > 350*time.Millisecond {
 			fgAt = now
 			a.watchForeground()
+		}
+		if now.Sub(battAt) > 30*time.Second {
+			battAt = now
+			a.is.setBattery(readBattery())
 		}
 		if a.visible && now.Sub(topAt) > 1500*time.Millisecond {
 			topAt = now

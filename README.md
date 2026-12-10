@@ -13,6 +13,7 @@ One portable `.exe` with no installer and no dependencies. Written in Go with no
 **Music**
 - Works with any player that shows up in the Windows media controls: Spotify, web browsers and most other players
 - Cover art, track title (long titles scroll), artist and a timeline you can drag to seek
+- Song lyrics that follow the music, line by line (from [LRCLIB](https://lrclib.net)). Turn them on with the lyrics button next to the music controls; click a line to jump to it
 - The scroll wheel changes the volume of the app that is playing, or the system volume if you prefer
 
 **Notifications**
@@ -26,6 +27,8 @@ One portable `.exe` with no installer and no dependencies. Written in Go with no
 - Alarms with labels, repeat and snooze
 
 **Look and behavior**
+- The expanded island shows the date and time at the top, and the battery level if your PC has a battery
+- Dots at the bottom show which page you are on. Click a dot, or scroll over the dots, to switch pages
 - Island or Notch style: float just below the top edge of the screen, or hang from it like a notch with curved corners
 - Background and accent colors, opacity, background blur, corners, size, position and edge gap
 - Always visible, visible only while something is active, or fully hidden until you point at the top edge
@@ -40,6 +43,8 @@ One portable `.exe` with no installer and no dependencies. Written in Go with no
 
 ![Notch style](docs/notch.png)
 
+![Lyrics](docs/lyrics.png)
+
 ## Download
 
 1. Open [Releases](../../releases) and download `Dynamic Island.exe`.
@@ -52,8 +57,9 @@ Requirements: Windows 11, 64-bit.
 ## How to use
 
 - **Click** the island to expand it, **right-click** for the menu.
-- **Scroll** over the music to change the volume, over the timer to set minutes, over the laps to see older ones.
-- **Settings** are under the last icon in the expanded island. There you can also turn on *Start with Windows*.
+- **Scroll** over the music to change the volume, over the timer to set minutes, over the laps to see older ones, over the dots at the bottom to switch pages.
+- **Settings** are under the last dot at the bottom of the expanded island. There you can also turn on *Start with Windows*.
+- **Lyrics:** on the music page, click the speech bubble left of the controls. The island widens and shows the words of the song as it plays. Click it again to hide them.
 - To switch between the island and the notch, open **Settings → Appearance → Style**.
 
 When a new version is out, the island shows a notification. Click **Update**: it downloads the new version from GitHub, checks that the file is complete, replaces its own `.exe` and starts again. Your settings stay. In **Settings → Updates** you can check by hand, turn on *Install updates automatically*, or turn off *Check for updates automatically*.
@@ -78,6 +84,7 @@ Treat the Client Secret like a password and don't share it with anyone. The isla
 
 - Everything stays on your PC. Settings are in `%APPDATA%\Dynamic Island`.
 - The program connects to GitHub to look for a new version (at start and every 6 hours) and to download it. It sends nothing about you. You can turn this off in **Settings → Updates**.
+- With lyrics turned on, the program asks [LRCLIB](https://lrclib.net) for the words of the song that is playing. It sends only the title, artist and length of the song, and only while the music page is open.
 - The only other connection is to Discord, and only if you connect it.
 - The log file (`log.txt`) never contains message text.
 - With background blur on, the island doesn't appear in screenshots, recordings or screen sharing. Windows has to leave it out so the island can see what is behind itself.

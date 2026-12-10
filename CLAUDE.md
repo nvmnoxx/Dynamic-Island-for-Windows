@@ -46,6 +46,7 @@ GOOS=windows go vet . && go vet . && go test .     # testy działają tylko poza
 go run . /tmp/prev            # każdy widok jako PNG (skala 1.5)
 go run . /tmp/prev 1.5 pl     # po polsku, zegar z sekundami
 PREVIEW_FLAT=1 go run . /tmp/prev   # jednolite tło, do zrzutów w docs/
+PREVIEW_DESK=708x394 go run . /tmp/prev   # tło o stałym rozmiarze w pikselach („ekran” na docs/notch.png)
 GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -H windowsgui" -o "Dynamic Island.exe" .
 llvm-rc /FO wyspa.res wyspa.rc && llvm-cvtres /MACHINE:X64 /OUT:rsrc_windows_amd64.syso wyspa.res   # po zmianie wyspa.rc, wyspa.manifest lub ikony
 ```
@@ -57,7 +58,8 @@ Nowe widoki dodawaj też jako scenę podglądu w `preview_other.go` (mapa nazw s
 Model i widoki nie zależą od platformy (`island`). Interfejs `platform` ma dwie implementacje: `app` (Windows, `*_windows.go`) i `nop` (podgląd i testy, `preview_other.go`). Widoki są w trybie natychmiastowym: `is.zone(x, y, w, h, id, arg)` zwraca najechanie, kliknięcia obsługuje `is.click(id, arg)`, przeciąganie `press/drag/release`, kółko `wheel`. Animacje to sprężyny `spring{v, vel, to}` krokowane w `tick` i wpisane w `wait()`.
 
 - `island.go`: model, `tick`, kliknięcia, kółko, odpowiedzi, wyciszanie, parowanie z Discordem, głośność (polecenia numerowane `volSeq`/`volPend`, odczyt z systemu zawsze wygrywa)
-- `views.go`: strony i ich wysokości (`pageH`), rysowanie wyspy z rozmytym tłem
+- `views.go`: strony i ich wysokości (`pageH` = treść razem z dawnym dolnym paskiem 50 px; `fullH` = cała rozwinięta strona), rysowanie wyspy z rozmytym tłem. Każda strona: na górze pasek `hdrH` (bateria, data, godzina, `drawHeader`), treść przesunięta o `hdrH`, na dole kropki stron `navH` (`drawNav`, kółko nad paskiem `navbar` przełącza strony)
+- `lyrics.go`: napisy do muzyki z LRCLIB (`lyricsClient`: `/api/search`, wybór wyniku po długości utworu ±3 s, parser LRC), kolumna `lyrW` po prawej stronie muzyki; strona muzyki z napisami ma szerokość `pageW+lyrW` (`pageWidth`, `pageSpan` rośnie razem z wyspą). Pytamy tylko na otwartej stronie muzyki z włączonymi napisami, wysyłamy tytuł, wykonawcę i długość; tytuł nie trafia do dziennika. `lyrics_windows.go`: zapytanie w tle
 - `look.go`: wygląd, suwaki, zakładki ustawień, stopka z autorem, styl Wyspa/Notch (`Look.Notch`, wklęsłe „uszy” `notchEar`)
 - `tabs.go`: zakładka Ogólne, kolejność i widoczność zakładek, alarmy
 - `ruler.go`: minutnik na podziałce (kółko, przeciąganie, limit `maxTimer` = 2:00:00)
@@ -65,7 +67,7 @@ Model i widoki nie zależą od platformy (`island`). Interfejs `platform` ma dwi
 - `blur.go`, `blur_windows.go`: rozmyte tło (zrzut ekranu spod wyspy, okno wyłączone z przechwytywania przez `WDA_EXCLUDEFROMCAPTURE`; gdy system odmówi, `noBlur`)
 - `update.go`: aktualizacje z GitHub Releases (najnowsze wydanie, pobranie do `%TEMP%`, kontrola rozmiaru i SHA-256, podmiana pliku `swapExe` z ponawianiem, zakładka Ustawienia → Aktualizacje). Podmiana: działający `.exe` przemianowany na `.old`, nowy zapisany od zera pod nazwą programu z bajtów sprawdzonych skrótem. `update_windows.go`: sprawdzanie i pobieranie w tle, ponowne uruchomienie; folder bez prawa zapisu (np. Program Files): ten sam program uruchomiony przez UAC z `/install <plik> <sha256>` podmienia tylko własny plik. Zgoda administratora tylko po kliknięciu, nigdy w tle
 - `clocks.go`, `edit.go`, `chat.go`, `discord.go`, `sound.go`, `canvas.go`, `font.go`, `icons.go`, `lang.go`
-- Windows: `main_windows.go` (okno, pętla, czcionki Segoe UI), `winapi_windows.go`, `system_windows.go` (powiadomienia, UIA), `player_windows.go` (SMTC, głośność aplikacji), `reply_windows.go`, `clipboard_windows.go`, `discord_windows.go` (lokalne RPC Discorda)
+- Windows: `main_windows.go` (okno, pętla, czcionki Segoe UI, bateria z `GetSystemPowerStatus` co 30 s), `winapi_windows.go`, `system_windows.go` (powiadomienia, UIA), `player_windows.go` (SMTC, głośność aplikacji), `reply_windows.go`, `clipboard_windows.go`, `discord_windows.go` (lokalne RPC Discorda)
 - `vt_windows.go`: indeksy vtable i IID, generowane przez `gen_vt.py` z metadanych windows-rs
 - `rsrc_windows_amd64.syso`: ikona i manifest, zbudowane z `wyspa.rc`
 - `prevfonts/`: czcionki tylko do testów i podglądu (licencje obok)
@@ -76,5 +78,5 @@ Dane użytkownika: `%APPDATA%\Dynamic Island` (`ustawienia.json`, `discord.dat`,
 
 - 1.1: aktualizacje z GitHuba (sprawdzanie przy starcie i co 6 godzin, aktualizacja jednym kliknięciem, opcjonalnie automatyczna).
 - 1.2: styl Notch (wycięcie przyklejone do górnej krawędzi, druga aktywność jako mały notch obok, animowane przełączanie).
-- 1.3: naprawiona aktualizacja („Nie udało się podmienić pliku programu”): pobieranie do `%TEMP%`, dłuższe ponawianie przy blokadzie przez antywirusa lub OneDrive, zgoda administratora dla Program Files, osobny komunikat, gdy antywirus zablokuje plik, „Instaluję…” po pobraniu. Wersje 1.1 i 1.2 aktualizują się jeszcze starym kodem, więc przejście na 1.3 może wymagać ręcznego pobrania.
+- 1.3: naprawiona aktualizacja („Nie udało się podmienić pliku programu”): pobieranie do `%TEMP%`, dłuższe ponawianie przy blokadzie przez antywirusa lub OneDrive, zgoda administratora dla Program Files, osobny komunikat, gdy antywirus zablokuje plik, „Instaluję…” po pobraniu. Wersje 1.1 i 1.2 aktualizują się jeszcze starym kodem, więc przejście na 1.3 może wymagać ręcznego pobrania. Do tego: napisy do muzyki z LRCLIB, data, godzina i bateria na górze rozwiniętej wyspy, kropki stron na dole zamiast ikon (kółko nad nimi zmienia stronę). Zrzuty w `docs/` złożone z podglądów `PREVIEW_FLAT=1` (hero: 10_pmedia, 90_t15, 38_pnchat, 94_laps; themes: 93_tblue, 51_light; notch: 59_notch2 i 59_notchp z `PREVIEW_DESK`; lyrics: 10b_plyrics).
 - Repozytorium opublikowane: `main` z wersją 1.2, `.gitignore`, licencja MIT, sekcja *Author* w README, w testach bez prawdziwych imion. `SECURITY.md`: luki zgłaszane prywatnie przez Security → Report a vulnerability. Reguły na GitHubie blokują usuwanie i force push `main` oraz zmianę tagów `v*`.

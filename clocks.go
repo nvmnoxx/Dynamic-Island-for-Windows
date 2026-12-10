@@ -149,11 +149,12 @@ var months = []string{"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "S
 var weekDaysPL = []string{"nd.", "pn.", "wt.", "śr.", "czw.", "pt.", "sob."}
 var monthsPL = []string{"sty", "lut", "mar", "kwi", "maj", "cze", "lip", "sie", "wrz", "paź", "lis", "gru"}
 
-func shortDate(t time.Time) string {
+// longDate: data w pasku na górze rozwiniętej wyspy, np. „Fri 20 Nov 2026”.
+func longDate(t time.Time) string {
 	if polish.Load() {
-		return fmt.Sprintf("%s %d %s", weekDaysPL[t.Weekday()], t.Day(), monthsPL[t.Month()-1])
+		return fmt.Sprintf("%s %d %s %d", weekDaysPL[t.Weekday()], t.Day(), monthsPL[t.Month()-1], t.Year())
 	}
-	return fmt.Sprintf("%s, %s %d", weekDays[t.Weekday()], months[t.Month()-1], t.Day())
+	return fmt.Sprintf("%s %d %s %d", weekDays[t.Weekday()], t.Day(), months[t.Month()-1], t.Year())
 }
 
 func fmtAgo(ms int64) string {

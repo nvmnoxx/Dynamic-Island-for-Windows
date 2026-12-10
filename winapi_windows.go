@@ -129,6 +129,7 @@ var (
 	pQueryImageName  = kernel32.NewProc("QueryFullProcessImageNameW")
 	pGetProcAddress  = kernel32.NewProc("GetProcAddress")
 	pMoveFileEx      = kernel32.NewProc("MoveFileExW")
+	pGetPowerStatus  = kernel32.NewProc("GetSystemPowerStatus")
 
 	pShellExecute   = shell32.NewProc("ShellExecuteW")
 	pShellExecuteEx = shell32.NewProc("ShellExecuteExW")

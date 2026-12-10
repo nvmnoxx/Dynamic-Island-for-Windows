@@ -114,7 +114,7 @@ func TestNotch(t *testing.T) {
 	if !is.cfg.Look.Notch || is.key.kind != vPage {
 		t.Fatal("styl", is.cfg.Look.Notch, is.key)
 	}
-	if h := is.pageH(pgSettings); h > maxPageH {
+	if h := is.fullH(pgSettings); h > maxPageH {
 		t.Fatal("wysokość", h)
 	}
 	is.mouse(3000, 900)
@@ -208,7 +208,7 @@ func TestHandCursor(t *testing.T) {
 	frame(is, 1.5)
 	n := 0
 	for _, z := range append([]zone(nil), is.zones...) {
-		if z.id == "page" {
+		if z.id == "page" || z.id == "navbar" {
 			continue
 		}
 		n++
@@ -216,7 +216,7 @@ func TestHandCursor(t *testing.T) {
 			t.Errorf("brak rączki nad %s", z.id)
 		}
 	}
-	if n < 8 || at0(15, 135) {
+	if n < 8 || at0(15, is.y.v+hdrH-3) || at0(-pageW/2+12, is.y.v+is.h.v-navH/2) {
 		t.Fatal("rączka nad pustym tłem", n)
 	}
 }
@@ -241,6 +241,20 @@ func TestAccentEverywhere(t *testing.T) {
 			is.openPage(pgNotif)
 		},
 		"navdot":  func(is *island) { is.openPage(pgTimer); is.addNotif(&notif{ID: 1, AppName: "A", Title: "T"}, false) },
+		"battery": func(is *island) { is.setBattery(battery{ok: true, pct: .5, charging: true}); is.openPage(pgTimer) },
+		"battlow": func(is *island) {
+			is.setBattery(battery{ok: true, pct: .1})
+			is.cfg.Timer.start(is.now)
+			is.openPage(pgStop)
+		},
+		"lyrics": func(is *island) {
+			m := sampleMedia()
+			m.PosAt = is.now
+			is.setMedia(m)
+			is.cfg.Lyrics = true
+			is.lyricsResult(lyricsKey(m), sampleLyrics(), nil)
+			is.openPage(pgMedia)
+		},
 		"general": func(is *island) { is.openPage(pgSettings) },
 		"display": func(is *island) { is.setTab = 0; is.openPage(pgSettings) },
 		"discord": func(is *island) { is.setTab = 2; is.dc.state = "on"; is.openPage(pgSettings) },

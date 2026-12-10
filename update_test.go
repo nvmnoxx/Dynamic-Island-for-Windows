@@ -628,12 +628,12 @@ func TestUpdateViews(t *testing.T) {
 				if is.key != (viewKey{vPage, pgSettings}) {
 					t.Fatal("ustawienia zamknięte", is.key)
 				}
-				if h := is.pageH(pgSettings); h > maxPageH {
+				if h := is.fullH(pgSettings); h > maxPageH {
 					t.Errorf("%s: wysokość %v", st, h)
 				}
 				frame(is, 1.5)
 				for _, z := range is.zones {
-					if z.x < -pageW/2 || z.x+z.w > pageW/2 || z.y+z.h > is.y.v+is.pageH(pgSettings) {
+					if z.x < -pageW/2 || z.x+z.w > pageW/2 || z.y+z.h > is.y.v+is.fullH(pgSettings) {
 						t.Errorf("%s/%s: strefa %s poza wyspą", st, failed, z.id)
 					}
 				}

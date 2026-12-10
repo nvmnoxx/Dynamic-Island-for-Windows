@@ -176,8 +176,7 @@ func (is *island) view(c *canvas, k viewKey, px, py int) {
 		is.origin(c, -is.w.v/2, is.y.v, px, py)
 		is.drawCompact(c, int(k.sub))
 	case vPage:
-		is.origin(c, -pageW/2, is.y.v, px, py)
-		is.drawPage(c, int(k.sub))
+		is.drawPage(c, int(k.sub), px, py)
 	case vBanner:
 		is.origin(c, -pageW/2, is.y.v, px, py)
 		if is.oldBanner != nil {
@@ -389,8 +388,42 @@ func (is *island) pageH(p int) float32 {
 	return 188
 }
 
-func (is *island) drawPage(c *canvas, p int) {
-	is.zone(0, 0, pageW, is.pageH(p), "page", 0)
+// Rozwinięta wyspa: na górze bateria, data i godzina, pod nimi strona, na dole kropki stron.
+const (
+	hdrH = 24 // pasek z baterią, datą i godziną
+	navH = 38 // kropki stron
+)
+
+// fullH: wysokość rozwiniętej strony razem z paskiem na górze i kropkami na dole.
+// pageH liczy treść strony razem z dawnym dolnym paskiem (50), więc treść kończy się na pageH-50.
+func (is *island) fullH(p int) float32 { return hdrH + is.pageH(p) - 50 + navH }
+
+// pageWidth: strona muzyki z włączonymi napisami jest szersza o kolumnę z tekstem.
+func (is *island) pageWidth(p int) float32 {
+	if p == pgMedia && is.lyricsShown() {
+		return pageW + lyrW
+	}
+	return pageW
+}
+
+// pageSpan: szerokość, na której układa się strona. Strona muzyki rośnie i maleje razem z wyspą
+// (włączanie napisów), więc jej lewa część przesuwa się razem z lewą krawędzią.
+func (is *island) pageSpan(p int) float32 {
+	if p != pgMedia {
+		return is.pageWidth(p)
+	}
+	return min(max(is.w.v, pageW), pageW+lyrW)
+}
+
+// pageLeft: lewa krawędź bieżącej strony (x względem środka ekranu).
+func (is *island) pageLeft() float32 { return -is.pageSpan(is.cfg.Page) / 2 }
+
+func (is *island) drawPage(c *canvas, p int, px, py int) {
+	W, H := is.pageSpan(p), is.fullH(p)
+	is.origin(c, -W/2, is.y.v, px, py)
+	is.zone(0, 0, W, H, "page", 0)
+	is.drawHeader(c, W)
+	is.origin(c, -W/2, is.y.v+hdrH, px, py)
 	switch p {
 	case pgMedia:
 		is.pageMedia(c)
@@ -405,36 +438,88 @@ func (is *island) drawPage(c *canvas, p int) {
 	case pgSettings:
 		is.pageSettings(c)
 	}
-	cy := is.pageH(p) - 25
-	nav := append(is.visibleTabs(), pgSettings)
-	const step = 32
-	x := float32(22)
-	x += c.text(x, cy+4.6, is.clock(), 13, semi, 0, white, 1) + 7
-	if d := shortDate(is.t); x+measure(d, 12, reg) < pageW-34-float32(len(nav)-1)*step-17 {
-		c.text(x, cy+4.6, d, 12, reg, 0, gray, 1)
+	is.origin(c, -W/2, is.y.v, px, py)
+	is.drawNav(c, p, W, H-navH/2-1)
+}
+
+// drawHeader: na środku u góry bateria (tylko gdy komputer ją ma), data i godzina.
+func (is *island) drawHeader(c *canvas, W float32) {
+	const y, gap = 19, 6
+	d, t := longDate(is.t), is.clock()
+	dw, tw := measure(d, 12.5, reg), measure(t, 13, semi)
+	bw := float32(0)
+	if is.batt.ok {
+		bw = 22
 	}
-	for k, i := range nav {
-		ic := tabIcons[i]
-		cx := pageW - 34 - float32(len(nav)-1-k)*step
-		hot := is.zone(cx-16, cy-17, step, 34, "nav", i)
-		on := i == p
-		if on || hot {
-			c.circle(cx, cy, 15, white, map[bool]float32{true: .16, false: .08}[on])
+	x := W/2 - (bw+dw+gap+tw)/2
+	if is.batt.ok {
+		is.drawBattery(c, x+7, y-4.4, 6.5)
+	}
+	c.text(x+bw, y, d, 12.5, reg, 0, white, .9)
+	c.text(x+bw+dw+gap, y, t, 13, semi, 0, white, 1)
+}
+
+// drawBattery: pierścień naładowania baterii; przy ładowaniu z błyskawicą w środku.
+func (is *island) drawBattery(c *canvas, cx, cy, r float32) {
+	b := is.batt
+	col := green
+	if b.pct <= .15 && !b.charging {
+		col = red
+	}
+	c.ring(cx, cy, r, 2.3, 1, white, .16)
+	c.ring(cx, cy, r, 2.3, max(b.pct, .02), col, 1)
+	if b.charging {
+		c.icon("bolt", cx, cy, r*1.25, col, 1)
+	}
+}
+
+// drawNav: kropki stron. Bieżąca strona to kreska; kliknięcie kropki albo kółko nad paskiem
+// przełącza strony. Kropka minutnika, stopera i alarmu świeci, gdy coś działa, a powiadomień, gdy są nowe.
+func (is *island) drawNav(c *canvas, p int, W, cy float32) {
+	nav := is.navPages()
+	const dot, line, gap = 6, 20, 7
+	total := float32(len(nav)-1)*(dot+gap) + line
+	x := W/2 - total/2
+	is.zone(x-14, cy-navH/2+2, total+28, navH-2, "navbar", 0)
+	for _, i := range nav {
+		w := float32(dot)
+		if i == p {
+			w = line
 		}
-		col, al := white, float32(.55)
-		if on || hot {
+		hot := is.zone(x-gap/2, cy-12, w+gap, 24, "nav", i)
+		col, al := white, float32(.32)
+		switch {
+		case i == p:
 			al = 1
+		case hot:
+			al = .7
 		}
-		if (i == pgTimer && is.cfg.Timer.active()) || (i == pgStop && is.cfg.Stop.running()) || (i == pgAlarm && is.alarmOn()) {
-			col = orange
+		if i != p && ((i == pgTimer && is.cfg.Timer.active()) || (i == pgStop && is.cfg.Stop.running()) || (i == pgAlarm && is.alarmOn())) {
+			col, al = orange, max(al, .9)
 		}
-		if i == pgNotif && is.quiet() {
-			ic = "belloff"
+		if i == pgNotif && i != p && is.unseen() > 0 {
+			col, al = red, 1
 		}
-		c.icon(ic, cx, cy, 17, col, al)
-		if i == pgNotif && !on && is.unseen() > 0 {
-			c.circle(cx+7, cy-7, 3.4, red, 1)
+		c.rect(x, cy-dot/2, w, dot, dot/2, col, al)
+		x += w + gap
+	}
+}
+
+// navPages: strony w kolejności kropek (widoczne zakładki i na końcu ustawienia).
+func (is *island) navPages() []int { return append(is.visibleTabs(), pgSettings) }
+
+// navStep przełącza na sąsiednią stronę (kółko nad kropkami).
+func (is *island) navStep(d int) {
+	nav := is.navPages()
+	at := 0
+	for k, i := range nav {
+		if i == is.cfg.Page {
+			at = k
 		}
+	}
+	if k := min(max(at+d, 0), len(nav)-1); nav[k] != is.cfg.Page {
+		is.openPage(nav[k])
+		is.p.Save()
 	}
 }
 
@@ -498,7 +583,13 @@ func (is *island) pageMedia(c *canvas) {
 		c.text(seekX+seekW+10, 105.4, fmt.Sprintf("%d%%", int(v*100+.5)), 12, semi, 0, white, 1)
 	}
 	c.alpha = al
-	c.text(22, 142.5, ellipsis(m.AppName, 12, reg, 76), 12, reg, 0, gray, 1)
+	c.text(pageW-22, 142.5, ellipsis(m.AppName, 12, reg, 70), 12, reg, 1, gray, 1)
+	// napisy: włączone mają jasne tło przycisku
+	ba := float32(0)
+	if is.cfg.Lyrics {
+		ba = .16
+	}
+	is.round(c, pageW/2-128, 138, 17, "lyrics", 21, white, white, ba, "lyrics", 0)
 	btn := func(cx, r float32, ic string, sz float32, id string, on bool) {
 		if !on {
 			c.icon(ic, cx, 138, sz, white, .25)
@@ -513,6 +604,12 @@ func (is *island) pageMedia(c *canvas) {
 		btn(pageW/2, 23, "play", 32, "toggle", true)
 	}
 	btn(pageW/2+64, 20, "next", 27, "next", m.CanNext)
+	// kolumna z napisami pojawia się, gdy wyspa rozsunie się na tyle, żeby ją zmieścić
+	if f := clamp01((is.pageSpan(pgMedia) - pageW - lyrW*.4) / (lyrW * .5)); is.lyricsShown() && f > 0 {
+		c.alpha = al * f
+		is.drawLyrics(c)
+		c.alpha = al
+	}
 }
 
 func (is *island) drawTimeline(c *canvas, m *media, live bool) {

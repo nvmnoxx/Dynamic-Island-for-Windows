@@ -812,8 +812,8 @@ func TestTabsAndClock(t *testing.T) {
 		t.Fatal(v)
 	}
 	at = hit(t, is, at, "lang", 1)
-	if tr("Alarms") != "Alarmy" || shortDate(base) != "wt. 8 gru" || fmtStop(95230) != "01:35,23" {
-		t.Fatal(tr("Alarms"), shortDate(base), fmtStop(95230))
+	if tr("Alarms") != "Alarmy" || longDate(base) != "wt. 8 gru 2026" || fmtStop(95230) != "01:35,23" {
+		t.Fatal(tr("Alarms"), longDate(base), fmtStop(95230))
 	}
 	at = hit(t, is, at, "nav", pgAlarm)
 	for _, z := range is.zones {

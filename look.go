@@ -211,8 +211,9 @@ func (is *island) shift(W float32) float32 {
 	return c - W/2
 }
 
-// maxPageH: najwyższa strona; wyspa nigdy nie rośnie tak, żeby ustawienia wyszły poza ekran.
-const maxPageH = 484
+// maxPageH: najwyższa rozwinięta strona (fullH zakładki Widok w ustawieniach);
+// wyspa nigdy nie rośnie tak, żeby ustawienia wyszły poza ekran.
+const maxPageH = hdrH + 484 - 50 + navH
 
 func (is *island) zoomFor(screenH float32) float32 {
 	z := is.zoom.v / 100

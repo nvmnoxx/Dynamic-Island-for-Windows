@@ -17,6 +17,7 @@ const (
 
 type media struct {
 	App, AppName, Title, Artist string
+	Album                       string
 	Playing                     bool
 	Pos, Dur, PosAt             int64
 	CanSeek, CanNext, CanPrev   bool
@@ -31,6 +32,12 @@ func (m *media) pos(now int64) int64 {
 		p += now - m.PosAt
 	}
 	return min(max(p, 0), m.Dur)
+}
+
+// battery: stan baterii laptopa; ok = false, gdy komputer jej nie ma.
+type battery struct {
+	ok, charging bool
+	pct          float32 // 0..1
 }
 
 type notif struct {
@@ -69,6 +76,7 @@ type platform interface {
 	ReplyCancel(n *notif)
 	DiscordConnect(id, secret string) // puste id = rozłącz
 	Autostart(set, on bool) bool
+	Lyrics(q lyricsQuery)                  // tekst piosenki z LRCLIB; wynik wraca przez lyricsResult
 	CheckUpdate()                          // wynik wraca przez updateResult
 	InstallUpdate(r *ghRelease, user bool) // pobiera i podmienia plik programu: updateProgress, updateReady albo updateFailed; user = kliknięte
 	Restart()                              // uruchamia program od nowa (po aktualizacji)
@@ -115,6 +123,7 @@ type config struct {
 	Seconds   bool       `json:"sekundy"`
 	Lang      string     `json:"jezyk"` // "" angielski, "pl" polski
 	Tabs      []tabItem  `json:"katalogi"`
+	Lyrics    bool       `json:"napisy"` // napisy do muzyki z LRCLIB
 
 	NoUpdCheck bool   `json:"bez_sprawdzania_aktualizacji"`
 	AutoUpdate bool   `json:"aktualizuj_sam"`
@@ -189,6 +198,8 @@ type island struct {
 	cfg config
 
 	media         *media
+	lyr           lyricsState
+	batt          battery
 	mediaPausedAt int64
 	mediaSeen     bool // coś grało od startu programu
 	peekUntil     int64
@@ -425,7 +436,7 @@ func (is *island) baseSize(k viewKey) (w, h, y, r float32) {
 		}
 		return w, 34, y, 17
 	case vPage:
-		return pageW, is.pageH(int(k.sub)), y, 34
+		return is.pageWidth(int(k.sub)), is.fullH(int(k.sub)), y, 34
 	case vBanner:
 		return pageW, is.bannerH(is.banner), y, 32
 	case vRing:
@@ -556,6 +567,8 @@ func (is *island) tick(t time.Time, dt float32) {
 	is.peek.step(dt, 300, 34)
 	is.glow.step(dt, 200, 28)
 	is.rollTitle(dt)
+	is.tickLyrics()
+	is.stepLyrics(dt)
 	is.rul.to = float32(is.cfg.Timer.Set) / 60 * tickGap
 	if is.dragRul && is.rulMoved {
 		is.rul.v, is.rul.vel, is.rul.to = is.rulAt*tickGap, 0, is.rulAt*tickGap
@@ -606,7 +619,7 @@ func (is *island) tick(t time.Time, dt float32) {
 
 // wait zwraca, ile ms można odczekać do następnej klatki (0 = pełna płynność).
 func (is *island) wait() int {
-	for _, s := range []*spring{&is.w, &is.h, &is.y, &is.r, &is.bub, &is.peek, &is.glow, &is.volMix, &is.zoom, &is.pos, &is.nt, &is.rul, &is.laps} {
+	for _, s := range []*spring{&is.w, &is.h, &is.y, &is.r, &is.bub, &is.peek, &is.glow, &is.volMix, &is.zoom, &is.pos, &is.nt, &is.rul, &is.laps, &is.lyr.y} {
 		if !s.still() {
 			return 0
 		}
@@ -649,6 +662,9 @@ func grace(left, now int64) bool { return left > 0 && now-left < 450 }
 func (is *island) setMedia(m *media) {
 	old := is.media
 	is.media = m
+	if k := lyricsKey(m); k != is.lyr.want { // tytuł i wykonawca zmieniają się osobno: liczymy, od kiedy oba stoją
+		is.lyr.want, is.lyr.wantAt = k, is.now
+	}
 	if m == nil {
 		return
 	}
@@ -662,6 +678,9 @@ func (is *island) setMedia(m *media) {
 		is.peekUntil = is.now + 3500
 	}
 }
+
+// setBattery: Windows co jakiś czas podaje stan baterii.
+func (is *island) setBattery(b battery) { is.batt = b }
 
 // addNotif dodaje powiadomienie do listy; pop = wysuń baner.
 func (is *island) addNotif(n *notif, pop bool) {
@@ -1083,7 +1102,7 @@ func (is *island) drag() {
 	if is.dragSl > 0 {
 		s := &sliders[is.dragSl-1]
 		x, w := sliderPos(is.dragSl - 1)
-		is.slVal = s.snap(s.lo + (s.hi-s.lo)*clamp01((is.mx+pageW/2-x)/w))
+		is.slVal = s.snap(s.lo + (s.hi-s.lo)*clamp01((is.mx-is.pageLeft()-x)/w))
 		if !s.late && is.slVal != *s.at(&is.cfg.Look) {
 			*s.at(&is.cfg.Look) = is.slVal
 		}
@@ -1091,13 +1110,13 @@ func (is *island) drag() {
 	}
 	if is.dragVol {
 		is.volUntil = is.now + 1300
-		if v := clamp01((is.mx + pageW/2 - seekX) / seekW); v != is.vol {
+		if v := clamp01((is.mx - is.pageLeft() - seekX) / seekW); v != is.vol {
 			is.volSet = is.now
 			is.sendVol(0, v)
 		}
 		return
 	}
-	is.dragPos = clamp01((is.mx + pageW/2 - seekX) / seekW)
+	is.dragPos = clamp01((is.mx - is.pageLeft() - seekX) / seekW)
 }
 
 func (is *island) zoneAt() *zone {
@@ -1116,7 +1135,7 @@ func (is *island) clickable() bool {
 		return true
 	}
 	z := is.zoneAt()
-	return is.hover && z != nil && z.id != "page"
+	return is.hover && z != nil && z.id != "page" && z.id != "navbar" // pasek kropek reaguje tylko na kółko
 }
 
 func (is *island) press() {
@@ -1232,6 +1251,14 @@ func (is *island) click(id string, arg int) {
 	case "nav":
 		is.openPage(arg)
 		is.p.Save()
+	case "lyrics":
+		is.cfg.Lyrics = !is.cfg.Lyrics
+		is.p.Save()
+	case "lyric": // kliknięta linijka tekstu: przewiń utwór do niej
+		if m, l := is.media, is.lyr.res; m != nil && l != nil && arg >= 0 && arg < len(l.Lines) && m.CanSeek {
+			m.Pos, m.PosAt = min(l.Lines[arg].At, m.Dur), now
+			is.p.Media("seek", m.Pos)
+		}
 	case "menu":
 		is.p.Menu()
 	case "toggle":
@@ -1812,6 +1839,10 @@ func (is *island) bumpAlarm(i int, hour bool, d int) {
 func (is *island) wheel(d int) {
 	z := is.zoneAt()
 	k := is.key
+	if k.kind == vPage && z != nil && (z.id == "navbar" || z.id == "nav") { // w dół: następna strona
+		is.navStep(-d)
+		return
+	}
 	if k.kind == vPage && k.sub == pgNotif {
 		is.scroll = max(0, min(is.scroll-d, len(is.notifs)-3))
 		return
