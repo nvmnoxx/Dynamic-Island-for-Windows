@@ -589,7 +589,15 @@ func loadFonts() {
 		logf("system fonts missing")
 		os.Exit(1)
 	}
-	fonts.main[bold] = fonts.main[semi]
+	// prawdziwe pogrubienie (wcześniej „bold” był tym samym plikiem co półgruby) i najgrubsze Segoe UI Black
+	fonts.main[bold] = first("segoeuib.ttf", "seguisb.ttf", "tahomabd.ttf", "arialbd.ttf")
+	if fonts.main[bold] == nil {
+		fonts.main[bold] = fonts.main[semi]
+	}
+	fonts.main[heavy] = first("seguibl.ttf", "segoeuib.ttf", "ariblk.ttf", "arialbd.ttf")
+	if fonts.main[heavy] == nil {
+		fonts.main[heavy] = fonts.main[bold]
+	}
 	for _, n := range []string{"seguiemj.ttf", "seguisym.ttf", "msyh.ttc", "YuGothR.ttc", "malgun.ttf", "Nirmala.ttc", "Nirmala.ttf", "LeelawUI.ttf", "arial.ttf"} {
 		fonts.fbPaths = append(fonts.fbPaths, dir+n)
 	}

@@ -47,7 +47,7 @@ func (n *nop) Restart()                              { n.log = append(n.log, "re
 
 func previewFonts() {
 	fonts = &fontSet{cache: map[glyphKey]*sprite{}, picked: map[rune]*ttf{}}
-	for i, n := range []string{"regular", "semibold", "bold"} {
+	for i, n := range []string{"regular", "semibold", "bold", "heavy"} {
 		f, err := loadTTF("prevfonts/" + n + ".ttf")
 		if err != nil {
 			panic(err)

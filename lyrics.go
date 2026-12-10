@@ -155,7 +155,7 @@ func (is *island) lyricsWrap() [][]string {
 	if l.wrap == nil && l.res != nil {
 		l.wrap = make([][]string, len(l.res.Lines))
 		for i, ln := range l.res.Lines {
-			l.wrap[i] = wrap(ln.Text, lyrSize, bold, lyrTextW, 4)
+			l.wrap[i] = wrap(ln.Text, lyrSize, heavy, lyrTextW, 4)
 			if len(l.wrap[i]) == 0 {
 				l.wrap[i] = []string{""}
 			}
@@ -273,7 +273,7 @@ func (is *island) drawLyrics(c *canvas) {
 				// wiersze przy brzegach kolumny gasną, żeby tekst nie urywał się ostro
 				f := clamp01((b-lyrTop-4)/22) * clamp01((lyrBottom-b+2)/22)
 				if f > 0 {
-					c.text(lyrX, b, s, lyrSize, bold, 0, white, al*f)
+					c.text(lyrX, b, s, lyrSize, heavy, 0, white, al*f)
 				}
 			}
 		}

@@ -460,10 +460,11 @@ const (
 	reg = iota
 	semi
 	bold
+	heavy // najgrubsza: tekst piosenki
 )
 
 type fontSet struct {
-	main     [3]*ttf
+	main     [4]*ttf
 	fbPaths  []string
 	fb       []*ttf
 	fbLoaded int
