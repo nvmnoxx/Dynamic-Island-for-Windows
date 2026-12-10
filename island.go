@@ -11,7 +11,7 @@ import (
 
 const (
 	appName    = "Dynamic Island"
-	appVersion = "1.1" // musi się zgadzać z tagiem wydania na GitHubie (v1.1)
+	appVersion = "1.2" // musi się zgadzać z tagiem wydania na GitHubie (v1.2)
 	appAuthor  = "noxxy"
 )
 
