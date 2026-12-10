@@ -253,6 +253,17 @@ func main() {
 			is.setBattery(battery{ok: true, pct: .7})
 			is.setBattery(battery{ok: true, pct: .7, charging: true})
 		},
+		"1l_todo": func(is *island) {
+			is.cfg.Todo = sampleTasks(is.now)
+			page(is, pgTodo)
+		},
+		"1m_todoedit": func(is *island) {
+			is.cfg.Todo = sampleTasks(is.now)[:2]
+			page(is, pgTodo)
+			is.click("todoadd", 0)
+			is.typed("Call the dentist")
+		},
+		"1n_todoempty": func(is *island) { page(is, pgTodo) },
 		"1d_nav": func(is *island) {
 			is.cfg.Look.Dots = true
 			page(is, pgTimer)
@@ -594,6 +605,12 @@ func main() {
 }
 
 // sampleRelease: wydanie zawsze nowsze od programu, inaczej podgląd nie pokaże banera.
+// sampleTasks: przykładowa lista zadań (trzy z pięciu zrobione).
+func sampleTasks(now int64) []task {
+	return []task{{"Finish the report", true, now}, {"Reply to client emails", true, now}, {"Water the plants", true, now},
+		{"Book train tickets for the weekend trip", false, 0}, {"Buy groceries", false, 0}}
+}
+
 // sampleLyrics: wymyślony tekst do podglądu napisów (położenie utworu 1:23 wypada na „and count the stars…”).
 func sampleLyrics() *lyricsResult {
 	return &lyricsResult{Synced: true, Lines: parseLRC(`[00:52.10] Morning comes in silver light

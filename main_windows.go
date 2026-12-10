@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"runtime/debug"
+	"slices"
 	"sync"
 	"syscall"
 	"time"
@@ -700,7 +701,9 @@ func main() {
 			cfg = defaultConfig()
 		}
 	}
-	cfg.Page = min(max(cfg.Page, 0), pgNotif)
+	if cfg.Page != pgSettings && !slices.Contains(tabPages, cfg.Page) {
+		cfg.Page = pgTimer
+	}
 	cfg.Alarms = cfg.Alarms[:min(len(cfg.Alarms), maxAlarms)]
 	for i := range cfg.Alarms {
 		al := &cfg.Alarms[i]

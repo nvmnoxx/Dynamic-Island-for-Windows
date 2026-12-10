@@ -381,9 +381,11 @@ func (is *island) pageH(p int) float32 {
 		return 212
 	case pgStop:
 		return 172
+	case pgTodo:
+		return is.todoPageH()
 	case pgSettings:
 		if is.setTab == tabGeneral {
-			return 407
+			return 407 + 34*float32(len(is.cfg.Tabs)-5)
 		}
 		if is.setTab == 1 {
 			return maxPageH
@@ -442,6 +444,8 @@ func (is *island) pageTop(p int) float32 {
 		return 18
 	case pgSettings:
 		return 14 // zakładki ustawień
+	case pgTodo:
+		return 16
 	}
 	return 20
 }
@@ -476,8 +480,11 @@ const maxFullH = hdrMax + 6 + maxPageH - 50 + navIcons
 
 // pageWidth: szerokość strony; strona muzyki z napisami jest szersza o kolumnę z tekstem.
 func (is *island) pageWidth(p int) float32 {
-	if p == pgMedia && is.lyricsShown() {
+	switch {
+	case p == pgMedia && is.lyricsShown():
 		return pageW + lyrW
+	case p == pgTodo:
+		return todoW
 	}
 	return pageW
 }
@@ -569,6 +576,8 @@ func (is *island) drawBody(c *canvas, q int, off float32, px, py int) {
 		is.pageNotif(c)
 	case pgSettings:
 		is.pageSettings(c)
+	case pgTodo:
+		is.pageTodo(c)
 	}
 }
 

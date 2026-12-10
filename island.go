@@ -123,6 +123,7 @@ type config struct {
 	Seconds   bool       `json:"sekundy"`
 	Lang      string     `json:"jezyk"` // "" angielski, "pl" polski
 	Tabs      []tabItem  `json:"katalogi"`
+	Todo      []task     `json:"zadania"`
 	Lyrics    bool       `json:"napisy"`     // napisy do muzyki z LRCLIB
 	NoClock   bool       `json:"bez_zegara"` // data i godzina ukryte
 
@@ -156,7 +157,13 @@ const (
 	pgAlarm
 	pgNotif
 	pgSettings
+	pgWater   // przypomnienie o wodzie
+	pgTodo    // lista zadań
+	pgWeather // pogoda
 )
+
+// tabPages: strony, które można ukryć i przestawiać w ustawieniach (bez ustawień, które są zawsze ostatnie).
+var tabPages = []int{pgMedia, pgTimer, pgStop, pgAlarm, pgNotif, pgWater, pgTodo, pgWeather}
 
 const (
 	actNone = iota
@@ -251,6 +258,10 @@ type island struct {
 	aed                        int     // edytowany alarm (numer+1)
 	lbl                        editor  // opis edytowanego alarmu
 	lblOn                      bool    // trwa wpisywanie opisu
+	todoEd                     editor  // nowe zadanie na liście
+	todoOn                     bool    // trwa wpisywanie zadania
+	tscroll                    int     // pierwsze widoczne zadanie
+	todoDay                    int     // dzień roku, dla którego posprzątano zrobione zadania
 	ascroll                    int
 	dragSl                     int // przeciągany suwak ustawień (numer+1)
 	slVal                      float32
@@ -534,7 +545,7 @@ func (is *island) tick(t time.Time, dt float32) {
 		}
 		is.queue = is.queue[1:]
 	}
-	if is.open && !is.hover && !is.dragging && is.tedit == nil && is.hexed == nil && is.dced == 0 && !is.lblOn && now-is.leftAt > 700 && now > is.stay {
+	if is.open && !is.hover && !is.dragging && is.tedit == nil && is.hexed == nil && is.dced == 0 && !is.lblOn && !is.todoOn && now-is.leftAt > 700 && now > is.stay {
 		is.open = false
 	}
 	if is.tedit != nil && (!is.open || is.cfg.Page != pgTimer) {
@@ -542,6 +553,13 @@ func (is *island) tick(t time.Time, dt float32) {
 	}
 	if is.hexed != nil && (!is.open || is.cfg.Page != pgSettings) {
 		is.endHexEdit(true)
+	}
+	if is.todoOn && (!is.open || is.cfg.Page != pgTodo) {
+		is.endTodo(true)
+	}
+	if d := is.t.YearDay(); d != is.todoDay { // nowy dzień: zrobione wczoraj zadania znikają
+		is.todoDay = d
+		is.todoNewDay()
 	}
 	if is.aed > 0 && (!is.open || is.cfg.Page != pgAlarm) {
 		is.endLabel()
@@ -1268,7 +1286,12 @@ func (is *island) click(id string, arg int) {
 	if id != "albl" {
 		is.endLabel()
 	}
+	if id != "todoadd" && id != "todocheck" && id != "tododel" {
+		is.endTodo(true)
+	}
 	switch id {
+	case "todocheck", "tododel", "todoadd":
+		is.clickTodo(id, arg)
 	case "expand":
 		is.expand()
 	case "bubble":
@@ -1661,11 +1684,15 @@ func (is *island) focusLost() {
 	is.endHexEdit(true)
 	is.endDiscordEdit()
 	is.endLabel()
+	is.endTodo(true)
 }
 
 func (is *island) editor() *editor {
 	if is.lblOn {
 		return &is.lbl
+	}
+	if is.todoOn {
+		return &is.todoEd
 	}
 	if is.dced != 0 {
 		return []*editor{&is.dc.id, &is.dc.secret}[is.dced-1]
@@ -1700,6 +1727,8 @@ func (is *island) keydown(vk int, ctrl bool) {
 			is.endDiscordEdit()
 		} else if is.lblOn {
 			is.endLabel()
+		} else if is.todoOn {
+			is.endTodo(false)
 		} else if is.rep != nil {
 			is.replyBack()
 		}
@@ -1718,6 +1747,8 @@ func (is *island) keydown(vk int, ctrl bool) {
 			is.endDiscordEdit()
 		} else if is.lblOn {
 			is.endLabel()
+		} else if is.todoOn {
+			is.addTask() // pole zostaje otwarte na następne zadanie
 		} else {
 			is.sendReply()
 		}
@@ -1927,6 +1958,11 @@ func (is *island) wheelPage(d int) bool {
 		case "nopen", "nreply", "ndel":
 			if len(is.notifs) > 3 {
 				is.scroll = max(0, min(is.scroll-d, len(is.notifs)-3))
+				return true
+			}
+		case "todocheck", "tododel":
+			if len(is.cfg.Todo) > todoRows {
+				is.tscroll = max(0, min(is.tscroll-d, len(is.cfg.Todo)-todoRows))
 				return true
 			}
 		case "aedit", "aon":

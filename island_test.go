@@ -845,7 +845,7 @@ func TestTabsAndClock(t *testing.T) {
 	at = hit(t, is, at, "tabup", 4) // powiadomienia w górę
 	at = hit(t, is, at, "tabdn", 0) // muzyka w dół
 	at = hit(t, is, at, "tabon", 0) // minutnik ukryty
-	if v := is.visibleTabs(); fmt.Sprint(v) != fmt.Sprint([]int{pgMedia, pgStop, pgNotif, pgAlarm}) {
+	if v := is.visibleTabs(); fmt.Sprint(v) != fmt.Sprint([]int{pgMedia, pgStop, pgNotif, pgAlarm, pgWater, pgTodo, pgWeather}) {
 		t.Fatal(v)
 	}
 	at = hit(t, is, at, "lang", 1)
@@ -875,7 +875,7 @@ func TestTabsAndClock(t *testing.T) {
 	}
 	// uszkodzona albo stara konfiguracja
 	x := newIsland(&nop{}, config{Tabs: []tabItem{{pgAlarm, false}, {pgAlarm, true}, {99, true}}})
-	if len(x.cfg.Tabs) != 5 || x.cfg.Tabs[0] != (tabItem{pgAlarm, false}) || !x.tabOn(pgMedia) {
+	if len(x.cfg.Tabs) != len(tabPages) || x.cfg.Tabs[0] != (tabItem{pgAlarm, false}) || !x.tabOn(pgMedia) || !x.tabOn(pgTodo) {
 		t.Fatal(x.cfg.Tabs)
 	}
 }

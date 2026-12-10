@@ -5,6 +5,7 @@ package main
 import (
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 )
 
@@ -19,20 +20,21 @@ type tabItem struct {
 	On bool `json:"widoczny"`
 }
 
-var tabIcons = []string{"note", "timer", "stoper", "alarm", "bell", "gear"}
-var tabNames = []string{"Music", "Timer", "Stopwatch", "Alarm", "Notifications"}
+// tabIcons i tabNames według numeru strony (pgMedia…pgWeather; 5 to ustawienia).
+var tabIcons = []string{"note", "timer", "stoper", "alarm", "bell", "gear", "drop", "todo", "cloud"}
+var tabNames = []string{"Music", "Timer", "Stopwatch", "Alarm", "Notifications", "Settings", "Water", "To-Do", "Weather"}
 
 // fixTabs pilnuje, żeby każdy katalog był na liście dokładnie raz.
 func (is *island) fixTabs() {
 	var out []tabItem
 	seen := map[int]bool{}
 	for _, t := range is.cfg.Tabs {
-		if t.ID >= pgMedia && t.ID <= pgNotif && !seen[t.ID] {
+		if slices.Contains(tabPages, t.ID) && !seen[t.ID] {
 			seen[t.ID] = true
 			out = append(out, t)
 		}
 	}
-	for i := pgMedia; i <= pgNotif; i++ {
+	for _, i := range tabPages { // nowe strony dochodzą na koniec listy, widoczne
 		if !seen[i] {
 			out = append(out, tabItem{i, true})
 		}

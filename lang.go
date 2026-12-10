@@ -106,6 +106,8 @@ var pl = map[string]string{
 	"Instrumental, no lyrics":                               "Utwór instrumentalny, bez tekstu",
 	"Navigation":                                            "Nawigacja", "Icons": "Ikony", "Dots": "Kropki",
 	"Charging": "Ładowanie", "Charger connected": "Ładowarka podłączona",
+	"Water": "Woda", "To-Do": "Lista zadań", "Weather": "Pogoda", "Done today": "zrobione dziś",
+	"No tasks yet. Add the first one.": "Brak zadań. Dodaj pierwsze.", "Add a task": "Dodaj zadanie", "Type and press Enter": "Wpisz i naciśnij Enter",
 	"Show the clock": "Pokazuj zegar",
 	msgAdmin:         "Folder programu wymaga zgody administratora. Kliknij Spróbuj ponownie i zezwól.",
 	msgBlock:         "Antywirus zablokował nową wersję. Pobierz ją z GitHuba.",
