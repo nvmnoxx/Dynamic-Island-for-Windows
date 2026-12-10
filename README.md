@@ -26,6 +26,7 @@ One portable `.exe` with no installer and no dependencies. Written in Go with no
 - Alarms with labels, repeat and snooze
 
 **Look and behavior**
+- Two styles: a floating island, or a notch attached to the top edge of the screen
 - Background and accent colors, opacity, background blur, corners, size, position and edge gap
 - Always visible, visible only while something is active, or fully hidden until you point at the top edge
 - English and Polish

@@ -30,7 +30,7 @@ var pl = map[string]string{
 	"Scroll wheel changes system volume": "Kółko zmienia głośność systemu", "Start with Windows": "Uruchamiaj razem z Windows",
 	"Background": "Tło", "Accent": "Akcent", "Opacity": "Krycie", "Corners": "Rogi", "Size": "Wielkość", "Edge gap": "Odstęp", "Position": "Położenie",
 	"Center": "Środek", "Left %d": "Lewo %d", "Right %d": "Prawo %d", "Cover art": "Okładka", "Square": "Kwadrat", "Round": "Okrągła",
-	"Default": "Domyślny", "Reset to default": "Przywróć domyślne",
+	"Default": "Domyślny", "Reset to default": "Przywróć domyślne", "Style": "Styl", "Island": "Wyspa", "Notch": "Notch",
 	// Discord
 	"Exact replies": "Dokładne odpowiedzi", "Waiting for Discord to start…": "Czekam na uruchomienie Discorda…", "Connected": "Połączono", " as ": " jako ",
 	"Replies go exactly where the person wrote to you: any server, any channel or a private chat.": "Odpowiedź trafia dokładnie tam, gdzie ktoś napisał: na serwer, kanał albo do prywatnej rozmowy.",

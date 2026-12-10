@@ -252,6 +252,7 @@ type island struct {
 	rulAt                      float32
 	stay                       int64  // nie zamykaj ustawień do tej chwili
 	zoom, pos                  spring // wielkość i położenie (x100)
+	nt                         spring // przejście z wyspy w wycięcie (x100)
 	focused                    bool
 	autoOn                     bool
 
@@ -302,6 +303,9 @@ func newIsland(p platform, cfg config) *island {
 	is.dc.state = "off"
 	is.dc.id.kind, is.dc.secret.kind = "id", "secret"
 	is.zoom.v, is.pos.v = is.cfg.Look.Size*100, is.cfg.Look.Pos*100
+	if is.cfg.Look.Notch {
+		is.nt.v = 100
+	}
 	return is
 }
 
@@ -376,11 +380,14 @@ const pageW = 372
 
 func (is *island) size(k viewKey) (w, h, y, r float32) {
 	w, h, y, r = is.baseSize(k)
+	if is.cfg.Look.Notch { // wycięcie ma łagodniejsze rogi niż pastylka
+		r = min(r, h*.3)
+	}
 	return w, h, y, r * is.cfg.Look.Corner
 }
 
 func (is *island) baseSize(k viewKey) (w, h, y, r float32) {
-	y = is.cfg.Look.Gap
+	y = is.top()
 	big := is.hover
 	switch k.kind {
 	case vHidden:
@@ -564,6 +571,11 @@ func (is *island) tick(t time.Time, dt float32) {
 	is.zoom.to, is.pos.to = is.cfg.Look.Size*100, is.cfg.Look.Pos*100
 	is.zoom.step(dt, 260, 30)
 	is.pos.step(dt, 200, 27)
+	is.nt.to = 0
+	if is.cfg.Look.Notch {
+		is.nt.to = 100
+	}
+	is.nt.step(dt, 260, 33)
 	is.volMix.to = 0
 	if now < is.volUntil {
 		is.volMix.to = 100
@@ -594,7 +606,7 @@ func (is *island) tick(t time.Time, dt float32) {
 
 // wait zwraca, ile ms można odczekać do następnej klatki (0 = pełna płynność).
 func (is *island) wait() int {
-	for _, s := range []*spring{&is.w, &is.h, &is.y, &is.r, &is.bub, &is.peek, &is.glow, &is.volMix, &is.zoom, &is.pos, &is.rul, &is.laps} {
+	for _, s := range []*spring{&is.w, &is.h, &is.y, &is.r, &is.bub, &is.peek, &is.glow, &is.volMix, &is.zoom, &is.pos, &is.nt, &is.rul, &is.laps} {
 		if !s.still() {
 			return 0
 		}
@@ -1037,7 +1049,7 @@ func (is *island) inside(x, y float32) bool {
 	}
 	right := is.w.v / 2
 	if is.bub.v > 50 {
-		right += 8 + is.bubH()
+		right += is.bubGap() + is.bubH()
 	}
 	return x >= -is.w.v/2-m && x <= right+m && y >= top && y <= is.y.v+is.h.v+m
 }
@@ -1486,6 +1498,10 @@ func (is *island) click(id string, arg int) {
 		is.setFocus(true)
 	case "cover":
 		is.cfg.Look.Round = arg == 1
+		is.p.Save()
+	case "style":
+		is.cfg.Look.Notch = arg == 1
+		is.stay = now + 3000 // wyspa przesuwa się spod kursora
 		is.p.Save()
 	case "blur":
 		is.setBlur(!is.cfg.Look.BlurOn)
