@@ -20,6 +20,7 @@ type look struct {
 	Round   bool    `json:"okragla_okladka"`
 	BlurOn  bool    `json:"rozmyj_tlo"`
 	Blur    float32 `json:"rozmycie"`
+	Notch   bool    `json:"wciecie"` // wycięcie przyklejone do górnej krawędzi zamiast pływającej wyspy
 }
 
 func defaultLook() look {
@@ -177,26 +178,45 @@ func (is *island) setSlider(i int, v float32) {
 	is.p.Save()
 }
 
+// notchEar: promień wklęsłych „uszu”, którymi wycięcie przechodzi w górną krawędź ekranu.
+const notchEar = 8
+
+// top: odstęp od górnej krawędzi; wycięcie zawsze jej dotyka.
+func (is *island) top() float32 {
+	if is.cfg.Look.Notch {
+		return 0
+	}
+	return is.cfg.Look.Gap
+}
+
+// ear: promień „uszu” wycięcia (0 dla wyspy); maleją razem z rogami i rosną przy zmianie stylu.
+func (is *island) ear() float32 {
+	return notchEar * is.cfg.Look.Corner * clamp01(is.nt.v/100)
+}
+
+// bubGap: odstęp kółka drugiej czynności od wyspy; przy wycięciu mieszczą się między nimi „uszy” obu kształtów.
+func (is *island) bubGap() float32 { return max(8, 4+2*is.ear()) }
+
 // shift to przesunięcie środka wyspy względem środka ekranu o szerokości W.
 func (is *island) shift(W float32) float32 {
 	al := (is.pos.v/100 + 1) / 2
 	if al == .5 {
 		return 0
 	}
-	g, w := is.cfg.Look.Gap, is.w.v
+	g, w := is.cfg.Look.Gap+is.ear(), is.w.v
 	c := g + al*(W-2*g-w) + w/2
 	if is.bub.v > 1 {
-		c = min(c, W-g-w/2-is.bub.v/100*(8+is.bubH()))
+		c = min(c, W-g-w/2-is.bub.v/100*(is.bubGap()+is.bubH()))
 	}
 	return c - W/2
 }
 
 // maxPageH: najwyższa strona; wyspa nigdy nie rośnie tak, żeby ustawienia wyszły poza ekran.
-const maxPageH = 446
+const maxPageH = 484
 
 func (is *island) zoomFor(screenH float32) float32 {
 	z := is.zoom.v / 100
-	return max(min(z, screenH/(maxPageH+is.cfg.Look.Gap+12)), .5)
+	return max(min(z, screenH/(maxPageH+is.top()+12)), .5)
 }
 
 // --- wpisywanie koloru ---
@@ -262,9 +282,32 @@ func (is *island) tabs(c *canvas) {
 	}
 }
 
+// choice rysuje wiersz z dwoma przyciskami, z których wybrany jest jeden.
+func (is *island) choice(c *canvas, y float32, label, id string, opts, icons []string, sel int) {
+	c.text(22, y+21, label, 13, reg, 0, white, 1)
+	for i, t := range opts {
+		w := float32(122)
+		x := 104 + float32(i)*(w+6)
+		on := i == sel
+		ba := float32(.07)
+		if is.zone(x, y, w, 32, id, i) {
+			ba = .12
+		}
+		if on {
+			ba = .2
+		}
+		c.rect(x, y, w, 32, 16, white, ba)
+		al := map[bool]float32{true: 1, false: .6}[on]
+		c.icon(icons[i], x+32, y+16, 20, white, al*.9)
+		c.text(x+50, y+20.6, t, 13, semi, 0, white, al)
+	}
+}
+
 func (is *island) pageLook(c *canvas) {
 	l := &is.cfg.Look
 	y := float32(56)
+	is.choice(c, y, tr("Style"), "style", []string{tr("Island"), tr("Notch")}, []string{"island", "notch"}, map[bool]int{false: 0, true: 1}[l.Notch])
+	y += 40
 	for k, r := range []struct {
 		t   string
 		cur string
@@ -347,23 +390,7 @@ func (is *island) pageLook(c *canvas) {
 		y += 29
 	}
 	y += 4
-	c.text(22, y+21, tr("Cover art"), 13, reg, 0, white, 1)
-	for i, t := range []string{tr("Square"), tr("Round")} {
-		w := float32(122)
-		x := 104 + float32(i)*(w+6)
-		on := l.Round == (i == 1)
-		ba := float32(.07)
-		if is.zone(x, y, w, 32, "cover", i) {
-			ba = .12
-		}
-		if on {
-			ba = .2
-		}
-		c.rect(x, y, w, 32, 16, white, ba)
-		al := map[bool]float32{true: 1, false: .6}[on]
-		c.rect(x+24, y+8, 16, 16, []float32{4.5, 8}[i], white, al*.9)
-		c.text(x+50, y+20.6, t, 13, semi, 0, white, al)
-	}
+	is.choice(c, y, tr("Cover art"), "cover", []string{tr("Square"), tr("Round")}, []string{"square", "round"}, map[bool]int{false: 0, true: 1}[l.Round])
 	y += 38
 	is.pill(c, 18, y, pageW-36, 30, tr("Reset to default"), white, white, .09, "lookreset", 0)
 	if is.now < is.blurNote && is.blurOn() {

@@ -28,12 +28,16 @@ func (is *island) bounds(s float32) (x, y, w, h int) {
 	if is.glow.v > .5 {
 		m = 31 // miejsce na cień
 	}
+	m = max(m, is.ear()+2) // „uszy” wycięcia wystają w bok
 	l := -is.w.v/2 - m
 	r := is.w.v/2 + m
 	if is.bub.v > 1 {
-		r += 10 + is.bubH()
+		r += is.bubGap() + 2 + is.bubH()
 	}
 	t := max(is.y.v-m, 0)
+	if is.nt.v > 0 { // wycięcie sięga górnej krawędzi
+		t = 0
+	}
 	b := max(is.y.v+is.h.v+m, 1)
 	x = int(math.Floor(float64(l * s)))
 	y = int(math.Floor(float64(t * s)))
@@ -61,8 +65,26 @@ func (is *island) draw(c *canvas, px, py int) {
 	if is.bub.to == 0 {
 		br *= clamp01(b * 1.4)
 	}
-	bcx := cx + W/2 - BH/2 + (8*s+BH)*b
+	bcx := cx + W/2 - BH/2 + (is.bubGap()*s+BH)*b
 	bcy := is.y.v*s + BH/2 - float32(py)
+	bhy := br                         // połowa wysokości kółka
+	ear, eb := float32(0), float32(0) // „uszy” wycięcia i kółka
+	if n := clamp01(is.nt.v / 100); n > 0 {
+		// wycięcie zaczyna się ponad ekranem, więc widać tylko zaokrąglone dolne rogi;
+		// przy zmianie stylu górna krawędź płynnie odjeżdża w górę albo wraca
+		Y := is.y.v * s
+		top := Y + (min(Y, 0)-R-2-Y)*n
+		H = Y + H - top
+		cy = top + H/2 - float32(py)
+		// kółko drugiej czynności też zwisa z krawędzi
+		it, ib := Y+BH/2-br, Y+BH/2+br
+		btop, bbot := it+(min(Y, 0)-br-2-it)*n, ib+(Y+2*br-ib)*n
+		bhy = (bbot - btop) / 2
+		bcy = btop + bhy - float32(py)
+		// „uszy” rosną dopiero, gdy wycięcie wysunie się zza krawędzi, i tylko wtedy, gdy jej dotyka
+		ear = min(is.ear()*s, max(Y+is.h.v*s, 0)/2, max(-top, 0))
+		eb = min(ear, br/2, max(-btop, 0))
+	}
 	k := (20*(1-clamp01(b))*clamp01(b*4)*(1-clamp01(is.glow.v/40)) + 3) * s
 	gl := clamp01(is.glow.v / 100)
 	is.cfg.Look.apply()
@@ -75,7 +97,13 @@ func (is *island) draw(c *canvas, px, py int) {
 			fx, fy := float32(x)+.5, float32(y)+.5
 			d := sdRound(fx-cx, fy-cy, W/2, H/2, R)
 			if b > .01 {
-				d = smin(d, float32(math.Hypot(float64(fx-bcx), float64(fy-bcy)))-br, k)
+				d = smin(d, sdRound(fx-bcx, fy-bcy, br, bhy, br), k)
+			}
+			if ear > 0 {
+				d = min(d, earDist(abs(fx-cx)-W/2-ear, fy+float32(py)-ear, ear))
+			}
+			if b > .01 && eb > .5 {
+				d = min(d, earDist(abs(fx-bcx)-br-eb, fy+float32(py)-eb, eb))
 			}
 			cov := clamp01(.5 - d)
 			c.mask[i] = uint8(cov*255 + .5)
@@ -113,6 +141,15 @@ func (is *island) draw(c *canvas, px, py int) {
 		c.alpha = clamp01((is.fade - .04) / .14)
 	}
 	is.view(c, is.key, px, py)
+}
+
+// earDist: odległość od wklęsłego „ucha” o promieniu e; x, y liczone od środka jego łuku,
+// który leży o e w bok od wycięcia i o e poniżej krawędzi ekranu.
+func earDist(x, y, e float32) float32 {
+	if x > 1 || y > 1 {
+		return max(x, y)
+	}
+	return max(max(x, y), e-float32(math.Hypot(float64(x), float64(y))))
 }
 
 func (is *island) origin(c *canvas, x, y float32, px, py int) {
@@ -241,8 +278,8 @@ func (is *island) drawCompact(c *canvas, act int) {
 		c.text(w-15, cy+5, fmtClock(is.cfg.Stop.total(is.now)/1000), 14, semi, 1, orange, 1)
 	}
 	if _, b := is.activities(); is.bub.v > 30 && b != actNone {
-		bx := w + 8 + h/2
-		if is.zone(w+8, 0, h, h, "bubble", b) {
+		bx := w + is.bubGap() + h/2
+		if is.zone(w+is.bubGap(), 0, h, h, "bubble", b) {
 			c.circle(bx, cy, h/2, white, .12)
 		}
 		a := c.alpha
@@ -331,7 +368,7 @@ func (is *island) pageH(p int) float32 {
 			return 374
 		}
 		if is.setTab == 1 {
-			return 446
+			return 484
 		}
 		if is.setTab == tabUpdates {
 			return is.updPageH()

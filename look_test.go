@@ -4,6 +4,7 @@ package main
 
 import (
 	"encoding/json"
+	"math"
 	"testing"
 )
 
@@ -93,6 +94,74 @@ func TestPlacement(t *testing.T) {
 	is.zoom.v = 160
 	if z := is.zoomFor(614); z*(maxPageH+80) > 614 {
 		t.Error("za duża na mały ekran", z)
+	}
+}
+
+// Wycięcie (notch) wisi na górnej krawędzi i łączy się z nią wklęsłymi „uszami”.
+func TestNotch(t *testing.T) {
+	is, _ := mk()
+	is.setMedia(sampleMedia())
+	is.cfg.Timer.start(is.now)
+	at := run(is, base, 2)
+	if is.cfg.Look.Notch || is.y.v != is.cfg.Look.Gap {
+		t.Fatal("domyślnie wyspa", is.y.v)
+	}
+	is.mouse(0, 20)
+	is.openPage(pgSettings)
+	at = run(is, at, .6)
+	at = hit(t, is, at, "stab", 1)
+	at = hit(t, is, at, "style", 1)
+	if !is.cfg.Look.Notch || is.key.kind != vPage {
+		t.Fatal("styl", is.cfg.Look.Notch, is.key)
+	}
+	if h := is.pageH(pgSettings); h > maxPageH {
+		t.Fatal("wysokość", h)
+	}
+	is.mouse(3000, 900)
+	at = run(is, at, 6)
+	if is.key != (viewKey{vCompact, actMedia}) || is.y.v != 0 || is.bub.v < 99 {
+		t.Fatal("zwinięte wycięcie", is.key, is.y.v, is.bub.v)
+	}
+	c, x, y := frame(is, 1)
+	if y != 0 {
+		t.Fatal("klatka nie zaczyna się przy krawędzi", y)
+	}
+	alpha := func(X, Y float32) uint8 {
+		i, j := int(math.Floor(float64(X)))-x, int(Y)-y
+		if i < 0 || j < 0 || i >= c.w || j >= c.h {
+			return 0 // poza klatką nic nie widać
+		}
+		return c.pix[(j*c.w+i)*4+3]
+	}
+	l := -is.w.v / 2
+	if alpha(l-2, 0) < 200 || alpha(l-notchEar-3, 0) != 0 || alpha(l-2, notchEar+2) != 0 || alpha(l+is.w.v/2, 0) != 255 {
+		t.Error("brak „uszu” przy krawędzi")
+	}
+	at = hit(t, is, at, "bubble", actTimer)
+	if is.key != (viewKey{vPage, pgTimer}) || is.y.v != 0 {
+		t.Fatal("kółko minutnika", is.key)
+	}
+	// po bokach ekranu „uszy” i kółko zostają na ekranie
+	is.open, is.hover = false, false
+	const W = 1280
+	for _, p := range []float32{-1, 1} {
+		is.cfg.Look.Pos, is.cfg.Look.Gap = p, 0
+		at = run(is, at, 3)
+		c := W/2 + is.shift(W)
+		l, r := c-is.w.v/2-is.ear(), c+is.w.v/2+is.ear()
+		if is.bub.v > 50 {
+			r += is.bubGap() + is.bubH()
+		}
+		if l < -.5 || r > W+.5 {
+			t.Errorf("poz %v: %v..%v", p, l, r)
+		}
+	}
+	if z := is.zoomFor(614); z*(maxPageH+12) > 614.01 {
+		t.Error("za duże na mały ekran", z)
+	}
+	is.click("lookreset", 0)
+	if is.cfg.Look.Notch {
+		t.Fatal("reset")
 	}
 }
 

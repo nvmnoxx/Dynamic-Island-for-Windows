@@ -370,6 +370,25 @@ func main() {
 		},
 		"52_rmedia": func(is *island) { med(is); is.cfg.Look.Round = true; is.cfg.Look.Bg = "14213D"; page(is, pgMedia) },
 		"53_rcomp":  func(is *island) { med(is); is.cfg.Look.Round = true; is.cfg.Look.Gap = 0; is.cfg.Look.Corner = .4 },
+		"59_notch":  func(is *island) { notch(is) },
+		"59_notchh": func(is *island) { notch(is); list(is); hov(is) },
+		"59_notcht": func(is *island) { notch(is); is.maximized = true },
+		"59_notchm": func(is *island) { notch(is); med(is) },
+		"59_notch2": func(is *island) { notch(is); med(is); is.cfg.Timer.start(is.now - 90000) },
+		"59_notchp": func(is *island) { notch(is); med(is); page(is, pgMedia) },
+		"59_notchb": func(is *island) {
+			notch(is)
+			is.addNotif(nn(2, "Discord", "Kuba", "Are you in tonight at 8?", 0), true)
+		},
+		"59_notchs": func(is *island) { notch(is); is.setTab = 1; page(is, pgSettings) },
+		"59_notchl": func(is *island) {
+			notch(is)
+			is.cfg.Look.Bg, is.cfg.Look.Accent = "F2F2F7", "0A84FF"
+			is.cfg.Timer.start(is.now - 90000)
+			page(is, pgTimer)
+		},
+		"59_notchc": func(is *island) { notch(is); med(is); is.cfg.Look.Corner = .4 },
+		"99_notchb": func(is *island) { notch(is); med(is); blurred(is, .5, .5); page(is, pgMedia) },
 		"99_blur0":  func(is *island) { med(is); is.cfg.Look.Opacity = .5; page(is, pgMedia) },
 		"99_blur1":  func(is *island) { med(is); blurred(is, .1, .5); page(is, pgMedia) },
 		"99_blur2":  func(is *island) { med(is); blurred(is, .5, .5); page(is, pgMedia) },
@@ -469,6 +488,8 @@ func sampleLaps(is *island, n, at int) {
 }
 
 const longTitle = "Sample Track With a Very Long Title (Extended Summer Night Mix) [Official Video]"
+
+func notch(is *island) { is.cfg.Look.Notch = true }
 
 func blurred(is *island, v, op float32) {
 	is.cfg.Look.BlurOn, is.cfg.Look.Blur, is.cfg.Look.Opacity = true, v, op

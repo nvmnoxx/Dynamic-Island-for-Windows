@@ -24,10 +24,10 @@ func (is *island) blurSigma(z float32) float32 {
 // blurArea: obszar, który wyspa zajmuje teraz albo zajmie po animacji, z zapasem na rozmycie.
 func (is *island) blurArea(z float32) (x, y, w, h int) {
 	pad := 2 * is.blurSigma(1)
-	half := max(is.w.v, is.w.to)/2 + pad
+	half := max(is.w.v, is.w.to)/2 + is.ear() + pad
 	r := half
 	if is.bub.v > 1 || is.bub.to > 1 {
-		r += 10 + 38
+		r += is.bubGap() + 2 + 38
 	}
 	b := max(is.y.v, is.y.to) + max(is.h.v, is.h.to) + pad
 	x = int(math.Floor(float64(-half * z)))
