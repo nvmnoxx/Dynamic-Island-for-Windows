@@ -184,7 +184,8 @@ func main() {
 		"08_stop":       func(is *island) { is.cfg.Stop.toggle(is.now - 65000) },
 		"10_pmedia":     func(is *island) { med(is); page(is, pgMedia) },
 		"11_pnomedia":   func(is *island) { page(is, pgMedia) },
-		"1h_dots":       func(is *island) { is.cfg.Look.Dots = true; med(is); page(is, pgMedia) },
+		"1h_dots":       func(is *island) { is.cfg.Look.Nav = navDotsStyle; med(is); page(is, pgMedia) },
+		"1x_navnone":    func(is *island) { is.cfg.Look.Nav = navNone; page(is, pgTimer) },
 		"04b_lyrics": func(is *island) {
 			med(is)
 			is.cfg.Lyrics = true
@@ -305,7 +306,7 @@ func main() {
 		"1t_wxnone": func(is *island) { page(is, pgWeather) },
 		"1u_call":   func(is *island) { is.callState(true, "Ola") },
 		"1d_nav": func(is *island) {
-			is.cfg.Look.Dots = true
+			is.cfg.Look.Nav = navDotsStyle
 			page(is, pgTimer)
 			run(is, base, .6)
 			frame(is, 1.5)

@@ -133,10 +133,9 @@ var pl = map[string]string{
 	"When to show the island": "Kiedy pokazywać wyspę",
 	"Clock":                   "Zegar",
 	"Date, time and battery at the top of the expanded island": "Data, godzina i bateria na górze rozwiniętej wyspy",
-	"Icons of the pages or dots at the bottom":                 "Ikony stron albo kropki na dole",
-	"Blur the background":                                      "Rozmyj tło",
-	"Colors, size and position":                                "Kolory, wielkość i położenie",
-	"Reset":                                                    "Przywróć",
+	"Blur the background":       "Rozmyj tło",
+	"Colors, size and position": "Kolory, wielkość i położenie",
+	"Reset":                     "Przywróć",
 	"Ctrl + scroll wheel switches pages. Settings are always last.": "Ctrl + kółko myszy zmienia strony. Ustawienia są zawsze na końcu.",
 	"Lyrics": "Tekst piosenki",
 	"Synced lyrics from LRCLIB next to the music":                       "Tekst z LRCLIB obok muzyki, w rytm utworu",
@@ -207,4 +206,7 @@ var pl = map[string]string{
 	"Colors, size and style in Settings":        "Kolory, wielkość i styl w ustawieniach",
 	// prognoza na dni
 	"Forecast": "Prognoza", "Hours": "Godziny", "Days": "Dni",
+	// nawigacja: trzy style i podpowiedź o Ctrl + kółko
+	"None": "Brak", "Ctrl + scroll wheel switches pages anywhere on the island": "Ctrl + kółko myszy zmienia strony w dowolnym miejscu wyspy",
+	"Pages at the bottom of the island: icons, dots or nothing. With Ctrl held, the scroll wheel moves to the next or previous page wherever the pointer is on the expanded island.": "Strony na dole wyspy: ikony, kropki albo nic. Z wciśniętym Ctrl kółko myszy przechodzi do następnej albo poprzedniej strony, gdziekolwiek jest kursor na rozwiniętej wyspie.",
 }

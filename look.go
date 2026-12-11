@@ -20,9 +20,17 @@ type look struct {
 	Round   bool    `json:"okragla_okladka"`
 	BlurOn  bool    `json:"rozmyj_tlo"`
 	Blur    float32 `json:"rozmycie"`
-	Notch   bool    `json:"wciecie"` // wycięcie przyklejone do górnej krawędzi zamiast pływającej wyspy
-	Dots    bool    `json:"kropki"`  // na dole kropki stron (wysuwane po najechaniu) zamiast ikon
+	Notch   bool    `json:"wciecie"`          // wycięcie przyklejone do górnej krawędzi zamiast pływającej wyspy
+	Nav     int     `json:"nawigacja"`        // na dole: navIconsStyle, navDotsStyle albo navNone
+	Dots    bool    `json:"kropki,omitempty"` // dawne ustawienie (1.3): kropki zamiast ikon, przenoszone do Nav
 }
+
+// style nawigacji na dole rozwiniętej wyspy
+const (
+	navIconsStyle = iota // ikony stron
+	navDotsStyle         // kreska i kropki
+	navNone              // bez nawigacji: strony zmienia Ctrl + kółko
+)
 
 func defaultLook() look {
 	return look{Bg: "000000", Accent: "FF9F0A", Opacity: 1, Corner: 1, Size: 1, Gap: 8, Blur: .5}
@@ -76,6 +84,15 @@ func blend(a, b rgb, t float32) rgb {
 
 func (l *look) fix() {
 	d := defaultLook()
+	if l.Dots { // ustawienie z 1.3
+		if l.Nav == navIconsStyle {
+			l.Nav = navDotsStyle
+		}
+		l.Dots = false
+	}
+	if l.Nav < navIconsStyle || l.Nav > navNone {
+		l.Nav = navIconsStyle
+	}
 	if _, ok := parseHex(l.Bg); !ok {
 		l.Bg = d.Bg
 	}
@@ -289,11 +306,12 @@ func (is *island) tabs(c *canvas) {
 	}
 }
 
-// choice rysuje wiersz z dwoma przyciskami, z których wybrany jest jeden.
+// choice rysuje wiersz z kilkoma przyciskami, z których wybrany jest jeden.
 func (is *island) choice(c *canvas, y float32, label, id string, opts, icons []string, sel int) {
 	c.text(22, y+21, label, 13, reg, 0, white, 1)
+	n := float32(len(opts))
+	w := (pageW - 18 - 104 - 6*(n-1)) / n
 	for i, t := range opts {
-		w := float32(122)
 		x := 104 + float32(i)*(w+6)
 		on := i == sel
 		ba := float32(.07)
@@ -305,8 +323,11 @@ func (is *island) choice(c *canvas, y float32, label, id string, opts, icons []s
 		}
 		c.rect(x, y, w, 32, 16, white, ba)
 		al := map[bool]float32{true: 1, false: .6}[on]
-		c.icon(icons[i], x+32, y+16, 20, white, al*.9)
-		c.text(x+50, y+20.6, t, 13, semi, 0, white, al)
+		// ikona z napisem na środku przycisku
+		t = ellipsis(t, 13, semi, w-30)
+		sx := x + (w-26-measure(t, 13, semi))/2
+		c.icon(icons[i], sx+10, y+16, 20, white, al*.9)
+		c.text(sx+26, y+20.6, t, 13, semi, 0, white, al)
 	}
 }
 
@@ -399,8 +420,10 @@ func (is *island) pageLook(c *canvas) {
 	y += 4
 	is.choice(c, y, tr("Cover art"), "cover", []string{tr("Square"), tr("Round")}, []string{"square", "round"}, map[bool]int{false: 0, true: 1}[l.Round])
 	y += 38
-	is.choice(c, y, tr("Navigation"), "navstyle", []string{tr("Icons"), tr("Dots")}, []string{"navi", "navd"}, map[bool]int{false: 0, true: 1}[l.Dots])
-	y += 38
+	is.choice(c, y, tr("Navigation"), "navstyle", []string{tr("Icons"), tr("Dots"), tr("None")}, []string{"navi", "navd", "navn"}, l.Nav)
+	y += 36
+	c.text(pageW/2, y+12, ellipsis(tr("Ctrl + scroll wheel switches pages anywhere on the island"), 11.5, reg, pageW-36), 11.5, reg, .5, gray, 1)
+	y += 24
 	is.pill(c, 18, y, pageW-36, 30, tr("Reset to default"), white, white, .09, "lookreset", 0)
 	if is.now < is.blurNote && is.blurOn() {
 		c.text(pageW/2, y+50, tr("With blur on, screenshots and recordings don't show the island"), 11.5, reg, .5, orange, 1)

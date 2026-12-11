@@ -209,7 +209,7 @@ func TestHandCursor(t *testing.T) {
 	}
 	is.openPage(pgTimer)
 	at = run(is, at, 1)
-	openNav(t, is, at) // z kropkami stron
+	frame(is, 1.5)
 	n := 0
 	for _, z := range append([]zone(nil), is.zones...) {
 		if passive(z.id) {

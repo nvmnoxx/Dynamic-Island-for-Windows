@@ -35,7 +35,7 @@ One portable `.exe` with no installer and no dependencies. Written in Go with no
 
 **Look and behavior**
 - The expanded island shows the date and time at the top, and the battery level if your PC has a battery. You can hide the clock in **Settings → General**
-- Switch pages with **Ctrl + scroll wheel** anywhere on the expanded island, or with the page icons at the bottom. Pages slide sideways, and a long jump flies quickly past the pages in between. In **Settings → Appearance → Navigation** you can swap the icons for dots that slide out when you point at the bottom of the island
+- Switch pages with **Ctrl + scroll wheel** anywhere on the expanded island, or with the page icons at the bottom. Pages slide sideways, and a long jump flies quickly past the pages in between. In **Settings → Appearance → Navigation** you can choose **Icons**, **Dots** (a line and dots, always visible) or **None** (nothing at the bottom; switch pages with Ctrl + scroll wheel)
 - Island or Notch style: float just below the top edge of the screen, or hang from it like a notch with curved corners
 - Background and accent colors, opacity, background blur, corners, size, position and edge gap
 - Always visible, visible only while something is active, or fully hidden until you point at the top edge
@@ -73,7 +73,7 @@ Requirements: Windows 11, 64-bit.
 
 - **Click** the island to expand it, **right-click** for the menu.
 - **Scroll** over the music timeline to change the volume, over the timer ruler or time to set minutes, over the laps or a long list to see more. Elsewhere the wheel does nothing, so you can't change anything by accident.
-- **Switch pages** with **Ctrl + scroll wheel** anywhere on the expanded island (it never touches the volume, timer or lists), or with the icons at the bottom.
+- **Switch pages** with **Ctrl + scroll wheel**: hold Ctrl and turn the wheel anywhere on the expanded island to go to the next or previous page, quickly and without aiming at small buttons. It never touches the volume, timer or lists. You can also click the icons or dots at the bottom.
 - **Settings** are under the last icon, or in their own window: right-click the island and choose **Settings…**. There you can also turn on *Start with Windows*. In the window, type in the search box to find any option.
 - **Water, To-Do and Weather** are pages of their own. You can hide any page or change their order in **Settings → General** (on the island) or **Settings → Tabs** (in the window).
 - **Weather:** on the weather page, click the city name and type a city, then press Enter and pick it from the list.

@@ -21,23 +21,6 @@ func mk() (*island, *nop) {
 	return is, p
 }
 
-// openNav najeżdża na dół rozwiniętej wyspy, żeby wysunął się pasek z kropkami stron.
-func openNav(t *testing.T, is *island, at time.Time) time.Time {
-	t.Helper()
-	frame(is, 1.5)
-	for _, z := range is.zones {
-		if z.id == "navbar" {
-			is.mouse(z.x+4, z.y+z.h-4)
-			frame(is, 1.5)
-			at = run(is, at, .5)
-			frame(is, 1.5)
-			return at
-		}
-	}
-	t.Fatal("brak dołu wyspy")
-	return at
-}
-
 // over stawia kursor nad strefą (np. przed kręceniem kółkiem).
 func over(t *testing.T, is *island, id string, arg int) {
 	t.Helper()
@@ -55,9 +38,6 @@ func over(t *testing.T, is *island, id string, arg int) {
 // hit klika strefę po jej prawdziwych współrzędnych, jak użytkownik.
 func hit(t *testing.T, is *island, at time.Time, id string, arg int) time.Time {
 	t.Helper()
-	if id == "nav" { // kropki stron widać dopiero po najechaniu na dół wyspy
-		at = openNav(t, is, at)
-	}
 	frame(is, 1.5)
 	for i := len(is.zones) - 1; i >= 0; i-- {
 		z := is.zones[i]

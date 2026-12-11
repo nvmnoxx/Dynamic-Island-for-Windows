@@ -417,8 +417,8 @@ func (is *island) pageH(p int) float32 {
 // (zawsze widoczne) albo kropki, które wysuwają się po najechaniu na dół wyspy (Ustawienia → Wygląd).
 const (
 	navIcons = 46 // dół strony z ikonami stron
-	navH     = 34 // dół strony z wysuniętym paskiem kropek
-	navPad   = 16 // dół strony, gdy pasek kropek jest schowany
+	navH     = 34 // dół strony z kreską i kropkami stron
+	navPad   = 16 // dół strony bez nawigacji
 	hdrMax   = 21 // pasek na górze w stylu Wyspa (w stylu Notch niższy)
 )
 
@@ -465,20 +465,21 @@ func (is *island) bodyY(p int) float32 {
 	return h + 20 - is.pageTop(p)
 }
 
-// navOpen: pasek z kropkami jest wysunięty (albo właśnie się wysuwa).
-func (is *island) navOpen() bool { return is.navA.to > 0 }
+// navBottom: wysokość dołu strony pod treścią: ikony, kreska z kropkami albo sam margines.
+func (is *island) navBottom() float32 {
+	switch is.cfg.Look.Nav {
+	case navDotsStyle:
+		return navH
+	case navNone:
+		return navPad
+	}
+	return navIcons
+}
 
 // fullH: wysokość rozwiniętej strony. pageH liczy treść razem z dawnym dolnym paskiem (50),
-// więc treść kończy się na pageH-50; pod nią ikony stron albo mały margines lub wysunięty pasek kropek.
+// więc treść kończy się na pageH-50; pod nią ikony stron, kropki albo mały margines.
 func (is *island) fullH(p int) float32 {
-	b := float32(navPad)
-	switch {
-	case !is.cfg.Look.Dots:
-		b = navIcons
-	case is.navOpen():
-		b = navH
-	}
-	return is.bodyY(p) + is.pageH(p) - 50 + b
+	return is.bodyY(p) + is.pageH(p) - 50 + is.navBottom()
 }
 
 // maxFullH: najwyższa możliwa strona (z ikonami na dole), do dopasowania wielkości do ekranu.
@@ -512,31 +513,23 @@ func (is *island) pageSpan(p int) float32 {
 func (is *island) pageLeft() float32 { return -is.pageSpan(is.cfg.Page) / 2 }
 
 func (is *island) drawPage(c *canvas, p int, px, py int) {
-	W, H, top := is.pageSpan(p), is.fullH(p), is.bodyY(p)
-	end := top + is.pageH(p) - 50 // koniec treści
+	W, H := is.pageSpan(p), is.fullH(p)
 	is.origin(c, -W/2, is.y.v, px, py)
 	is.zone(0, 0, W, H, "page", 0)
-	// dół wyspy: najechanie wysuwa pasek kropek (strefa pod treścią, więc nie zabiera jej kliknięć)
-	if hot := is.zone(0, end-10, W, H-end+10, "navbar", 0); is.addZones {
-		is.navHot = hot
-	}
 	is.drawHeader(c, W)
 	// treść kończy się nad paskiem stron: przy zmianie wysokości i przesuwaniu stron pasek nigdy
 	// nie wchodzi na przyciski (7 px zapasu, tyle wystaje podświetlenie przycisku pod koniec treści)
-	bottom := float32(navIcons)
-	if is.cfg.Look.Dots {
-		bottom = map[bool]float32{true: navH, false: navPad}[is.navOpen()]
-	}
-	if row := int((min(is.h.v, H)-bottom+7)*c.s + c.oy); row < c.h {
+	if row := int((min(is.h.v, H)-is.navBottom()+7)*c.s + c.oy); row < c.h {
 		c.clipEnd = max(row, 0)*c.w + 1 // +1: zero znaczyłoby „bez przycięcia”
 	}
 	is.drawBodies(c, p, px, py)
 	c.clipEnd = 0
 	// pasek stron stoi przy dolnej krawędzi wyspy, także gdy wyspa zmienia wysokość
 	is.origin(c, -W/2, is.y.v, px, py)
-	if is.cfg.Look.Dots {
+	switch is.cfg.Look.Nav {
+	case navDotsStyle:
 		is.drawNav(c, p, W, is.h.v-navH/2)
-	} else {
+	case navIconsStyle:
 		is.drawNavIcons(c, p, W, is.h.v-navIcons/2)
 	}
 }
@@ -679,21 +672,19 @@ func (is *island) drawBattery(c *canvas, cx, cy, r float32) {
 	}
 }
 
-// drawNav: kropki stron, widoczne dopiero po najechaniu na dół wyspy. Bieżąca strona to kreska;
-// kliknięcie kropki przełącza stronę. Kropka minutnika, stopera i alarmu świeci, gdy coś działa,
+// drawNav: kropki stron, zawsze widoczne. Bieżąca strona to kreska; kliknięcie kropki przełącza stronę. Kropka minutnika, stopera i alarmu świeci, gdy coś działa,
 // a powiadomień, gdy są nowe.
 func (is *island) drawNav(c *canvas, p int, W, cy float32) {
 	nav := is.navPages()
 	const dot, line, gap = 6, 20, 7
 	total := float32(len(nav)-1)*(dot+gap) + line
 	x := W/2 - total/2
-	show := clamp01(is.navA.v / 100)
 	for _, i := range nav {
 		w := float32(dot)
 		if i == p {
 			w = line
 		}
-		on := show > .5 && is.zone(x-gap/2, cy-12, w+gap, 24, "nav", i)
+		on := is.zone(x-gap/2, cy-12, w+gap, 24, "nav", i)
 		col, al := white, float32(.32)
 		switch {
 		case i == p:
@@ -707,9 +698,7 @@ func (is *island) drawNav(c *canvas, p int, W, cy float32) {
 		if i == pgNotif && i != p && is.unseen() > 0 {
 			col, al = red, 1
 		}
-		if show > 0 {
-			c.rect(x, cy-dot/2, w, dot, dot/2, col, al*show)
-		}
+		c.rect(x, cy-dot/2, w, dot, dot/2, col, al)
 		x += w + gap
 	}
 }

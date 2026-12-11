@@ -305,8 +305,6 @@ type island struct {
 	nt                         spring // przejście z wyspy w wycięcie (x100)
 	focused                    bool
 	autoOn                     bool
-	navA                       spring // widoczność kropek stron (x100)
-	navHot                     bool   // kursor nad paskiem kropek
 	slide                      spring // położenie w kolejności stron (x100), przesuwanie przy zmianie strony
 	artA                       spring // ile koloru okładki w tle (x100): napisy na stronie muzyki i na małej wyspie
 
@@ -643,7 +641,6 @@ func (is *island) tick(t time.Time, dt float32) {
 	is.peek.step(dt, 300, 34)
 	is.glow.step(dt, 200, 28)
 	is.rollTitle(dt)
-	is.tickNav(dt)
 	is.tickSlide(dt)
 	is.artA.to = is.glowTarget() * 100
 	is.artA.step(dt, 400, 40)
@@ -699,7 +696,7 @@ func (is *island) tick(t time.Time, dt float32) {
 
 // wait zwraca, ile ms można odczekać do następnej klatki (0 = pełna płynność).
 func (is *island) wait() int {
-	for _, s := range []*spring{&is.w, &is.h, &is.y, &is.r, &is.bub, &is.peek, &is.glow, &is.volMix, &is.zoom, &is.pos, &is.nt, &is.rul, &is.laps, &is.lyr.y, &is.navA, &is.slide, &is.artA} {
+	for _, s := range []*spring{&is.w, &is.h, &is.y, &is.r, &is.bub, &is.peek, &is.glow, &is.volMix, &is.zoom, &is.pos, &is.nt, &is.rul, &is.laps, &is.lyr.y, &is.slide, &is.artA} {
 		if !s.still() {
 			return 0
 		}
@@ -1636,8 +1633,8 @@ func (is *island) click(id string, arg int) {
 		is.p.Save()
 	case "blur":
 		is.setBlur(!is.cfg.Look.BlurOn)
-	case "navstyle": // na dole ikony albo kropki stron
-		is.cfg.Look.Dots = arg == 1
+	case "navstyle": // na dole ikony, kropki albo nic
+		is.cfg.Look.Nav = arg
 		is.p.Save()
 	case "lookreset":
 		is.cfg.Look = defaultLook()
@@ -2050,7 +2047,7 @@ func (is *island) wheelPage(d int) bool {
 
 // passive: strefy, które nie reagują na kliknięcie (tło strony, dół wyspy, obszary dla kółka).
 func passive(id string) bool {
-	return id == "page" || id == "navbar" || id == "tlarea" || id == "laps"
+	return id == "page" || id == "tlarea" || id == "laps"
 }
 
 // setActions dopina do powiadomienia oryginalne przyciski z dymka Windows.
@@ -2069,19 +2066,6 @@ func (is *island) setChat(id int64) {
 			n.Chat = true
 		}
 	}
-}
-
-// tickNav: kropki stron wysuwają się po najechaniu na dół wyspy (przy ikonach to bez znaczenia).
-func (is *island) tickNav(dt float32) {
-	page := is.key.kind == vPage && is.hover
-	if !page {
-		is.navHot = false
-	}
-	is.navA.to = 0
-	if page && is.navHot && !is.dragging && is.cfg.Look.Dots {
-		is.navA.to = 100
-	}
-	is.navA.step(dt, 400, 40)
 }
 
 // tickSlide: położenie w kolejności stron goni bieżącą stronę; przy otwieraniu wyspy od razu na miejscu.

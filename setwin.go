@@ -217,8 +217,8 @@ func (sw *setWin) sections() []ssec {
 		{kind: rChoice, title: tr("Style"), opts: []string{tr("Island"), tr("Notch")}, sel: onOff(l.Notch), act: func(i int) { is.click("style", i) }},
 		{kind: rColors, title: tr("Background"), colors: bgColors, val: l.Bg, act: func(i int) { is.click("color", i) }},
 		{kind: rColors, title: tr("Accent"), colors: accentColors, val: l.Accent, act: func(i int) { is.click("color", 10+i) }},
-		{kind: rChoice, title: tr("Navigation"), desc: tr("Icons of the pages or dots at the bottom"), opts: []string{tr("Icons"), tr("Dots")}, sel: onOff(l.Dots), act: func(i int) { is.click("navstyle", i) }},
-	}})
+		{kind: rChoice, title: tr("Navigation"), desc: tr("Ctrl + scroll wheel switches pages anywhere on the island"), opts: []string{tr("Icons"), tr("Dots"), tr("None")}, sel: l.Nav, act: func(i int) { is.click("navstyle", i) }},
+	}, note: tr("Pages at the bottom of the island: icons, dots or nothing. With Ctrl held, the scroll wheel moves to the next or previous page wherever the pointer is on the expanded island.")})
 	var sl []srow
 	for i := range sliders {
 		s := &sliders[i]

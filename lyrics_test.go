@@ -202,32 +202,59 @@ func TestLyricsOnIsland(t *testing.T) {
 	}
 }
 
-// Pasek z kropkami stron wysuwa się dopiero po najechaniu na dół wyspy, a schowany nie zajmuje miejsca.
+// navZones: ile stref „nav” (ikon albo kropek stron) jest na rozwiniętej wyspie.
+func navZones(is *island) int {
+	frame(is, 1.5)
+	n := 0
+	for _, z := range is.zones {
+		if z.id == "nav" {
+			n++
+		}
+	}
+	return n
+}
+
+// Kreska z kropkami stron jest zawsze widoczna, także gdy kursor jest wysoko na wyspie albo poza nią;
+// bez nawigacji na dole nie ma nic, a strony zmienia Ctrl + kółko.
 func TestNavDots(t *testing.T) {
 	is, _ := mk()
-	is.cfg.Look.Dots = true
+	is.cfg.Look.Nav = navDotsStyle
 	at := run(is, base, .5)
 	is.mouse(0, 20)
 	is.openPage(pgTimer)
 	at = run(is, at, 1)
-	short := is.h.v
-	if is.navA.v != 0 || short != is.fullH(pgTimer) {
-		t.Fatal("kropki widać bez najechania", is.navA.v)
-	}
-	at = openNav(t, is, at)
-	at = run(is, at, .5)
-	if is.navA.v < 99 || is.h.v < short+navH-navPad-.5 {
-		t.Fatal("pasek nie wysunął się po najechaniu na dół wyspy", is.navA.v, is.h.v, short)
+	if is.h.v != is.fullH(pgTimer) || is.fullH(pgTimer) != is.bodyY(pgTimer)+is.pageH(pgTimer)-50+navH || navZones(is) != len(is.navPages()) {
+		t.Fatal("kropki widać od razu", is.h.v, navZones(is))
 	}
 	at = hit(t, is, at, "nav", pgAlarm)
 	if is.cfg.Page != pgAlarm {
 		t.Fatal("kliknięta kropka", is.cfg.Page)
 	}
 	is.mouse(0, is.y.v+is.hdr()+40)
-	frame(is, 1.5)
+	at = run(is, at, .8)
+	if is.h.v != is.fullH(pgAlarm) || navZones(is) != len(is.navPages()) {
+		t.Fatal("kropki schowały się po odjechaniu", is.h.v)
+	}
+	// bez nawigacji: mały margines na dole, żadnych ikon ani kropek; Ctrl + kółko dalej działa
+	is.cfg.Look.Nav = navNone
+	at = run(is, at, .8)
+	if is.h.v != is.bodyY(pgAlarm)+is.pageH(pgAlarm)-50+navPad || navZones(is) != 0 {
+		t.Fatal("bez nawigacji", is.h.v, navZones(is))
+	}
+	is.wheelCtrl(-1)
 	run(is, at, .8)
-	if is.navA.v != 0 || is.h.v != is.fullH(pgAlarm) || is.fullH(pgAlarm) > is.bodyY(pgAlarm)+is.pageH(pgAlarm)-50+navPad {
-		t.Fatal("pasek nie schował się po odjechaniu", is.navA.v, is.h.v)
+	if is.cfg.Page == pgAlarm {
+		t.Fatal("Ctrl + kółko bez nawigacji")
+	}
+	// ustawienie z wersji 1.3 („kropki”) przechodzi na nowy wybór
+	l := look{Dots: true}
+	l.fix()
+	if l.Nav != navDotsStyle || l.Dots {
+		t.Fatal("stare kropki", l)
+	}
+	l = look{Nav: 7}
+	if l.fix(); l.Nav != navIconsStyle {
+		t.Fatal("zły styl", l.Nav)
 	}
 }
 
@@ -306,7 +333,7 @@ func TestNavIcons(t *testing.T) {
 			n++
 		}
 	}
-	if is.cfg.Look.Dots || n != len(is.navPages()) || is.h.v != is.fullH(pgTimer) {
+	if is.cfg.Look.Nav != navIconsStyle || n != len(is.navPages()) || is.h.v != is.fullH(pgTimer) {
 		t.Fatal("ikony stron bez najechania", n)
 	}
 	at = hit(t, is, at, "nav", pgStop)
@@ -317,11 +344,15 @@ func TestNavIcons(t *testing.T) {
 	is.openPage(pgSettings)
 	at = run(is, at, .8)
 	at = hit(t, is, at, "navstyle", 1)
-	if !is.cfg.Look.Dots {
+	if is.cfg.Look.Nav != navDotsStyle {
 		t.Fatal("kropki w ustawieniach wyglądu")
 	}
+	at = hit(t, is, at, "navstyle", 2)
+	if is.cfg.Look.Nav != navNone {
+		t.Fatal("bez nawigacji w ustawieniach wyglądu")
+	}
 	at = hit(t, is, at, "lookreset", 0)
-	if is.cfg.Look.Dots || p == nil {
+	if is.cfg.Look.Nav != navIconsStyle || p == nil {
 		t.Fatal("przywrócenie domyślnego wyglądu: ikony")
 	}
 	_ = at
