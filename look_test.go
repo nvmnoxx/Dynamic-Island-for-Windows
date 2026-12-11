@@ -257,7 +257,6 @@ func TestAccentEverywhere(t *testing.T) {
 			is.wx = sampleWeather(is.now)
 			is.openPage(pgWeather)
 		},
-		"call":    func(is *island) { is.callState(true, "Ola") },
 		"battery": func(is *island) { is.setBattery(battery{ok: true, pct: .5, charging: true}); is.openPage(pgTimer) },
 		"battlow": func(is *island) {
 			is.setBattery(battery{ok: true, pct: .1})

@@ -344,9 +344,7 @@ func (sw *setWin) sections() []ssec {
 	if is.discordLinked() {
 		link.rows = append(link.rows, srow{kind: rButton, title: tr("Disconnect"), val: tr("Disconnect"), act: click("doff", 0)})
 	}
-	out[secDiscord] = ssec{name: "Discord", icon: "chat", col: rgb{88, 101, 242}, groups: []sgroup{link,
-		{title: tr("Calls"), rows: []srow{{kind: rInfo, icon: "phone", title: tr("Incoming calls"), desc: tr("Accept, decline or ignore on the island")}}},
-	}}
+	out[secDiscord] = ssec{name: "Discord", icon: "chat", col: rgb{88, 101, 242}, groups: []sgroup{link}}
 
 	// aktualizacje
 	u := &is.upd

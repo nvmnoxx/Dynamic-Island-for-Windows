@@ -15,8 +15,8 @@ var whatsNew = []feature{
 	{"drop", "Water reminders", "Count glasses and get a gentle reminder", rgb{48, 176, 199}},
 	{"todo", "To-Do list", "Today's tasks right on the island", rgb{255, 159, 10}},
 	{"cloud", "Weather", "Now, the next hours and the next 7 days", rgb{90, 200, 250}},
-	{"phone", "Discord calls", "Accept, decline or ignore from the island", rgb{88, 101, 242}},
 	{"bolt", "Charger notice", "A short message when you plug in", rgb{48, 209, 88}},
+	{"pages", "Page navigation your way", "Icons, dots or none; Ctrl + scroll wheel always works", rgb{191, 90, 242}},
 	{"window", "Settings window", "Every option in one place, with search", rgb{142, 142, 147}},
 }
 

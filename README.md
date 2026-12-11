@@ -20,7 +20,6 @@ One portable `.exe` with no installer and no dependencies. Written in Go with no
 - Windows notifications appear on the island and stay in a list
 - Reply to chats (for example Discord) right from the island, open the app or dismiss
 - Mute notifications for an hour, until tomorrow or for good, or turn off only the sound
-- **Discord calls:** when someone calls you on Discord, the island shows the call with **Accept**, **Decline** and **Ignore** instead of the usual notification. Accept and Decline press the matching button in Discord; if the island can't find it, they open the conversation in Discord
 - When you plug in the charger, the island briefly shows *Charging* and the battery level (only on PCs with a battery)
 
 **Water, to-do and weather**
@@ -56,7 +55,7 @@ One portable `.exe` with no installer and no dependencies. Written in Go with no
 
 ![Weather, to-do and water](docs/pages.png)
 
-![Discord call, water reminder and charger](docs/alerts.png)
+![Water reminder and charger](docs/alerts.png)
 
 ![Settings window and welcome screen](docs/settings.png)
 
@@ -77,7 +76,6 @@ Requirements: Windows 11, 64-bit.
 - **Settings** are under the last icon, or in their own window: right-click the island and choose **Settings…**. There you can also turn on *Start with Windows*. In the window, type in the search box to find any option.
 - **Water, To-Do and Weather** are pages of their own. You can hide any page or change their order in **Settings → General** (on the island) or **Settings → Tabs** (in the window).
 - **Weather:** on the weather page, click the city name and type a city, then press Enter and pick it from the list.
-- **Discord calls:** when Discord rings, click **Accept** or **Decline** on the island, or **Ignore** to hide the call from the island and let it ring in Discord. The island learns about the call from Discord's notification, so Discord notifications must be on in Windows (and the island must not be muted).
 - **Lyrics:** on the music page, click the speech bubble left of the controls. The island widens and shows the words of the song as it plays, and the small island shows the current line instead of the cover and title. Click the bubble again to hide them.
 - To switch between the island and the notch, open **Settings → Appearance → Style**.
 
@@ -107,7 +105,6 @@ Treat the Client Secret like a password and don't share it with anyone. The isla
 - To make the lyrics background pulse with the bass, the program listens to the sound your PC plays (around 125 Hz), only while lyrics are shown (on the music page or the small island) and music is playing. The sound is only measured on your PC; it is never recorded, saved or sent.
 - With a city set, the weather page asks [Open-Meteo](https://open-meteo.com) for the weather. When you search for a city, the name you type is sent; after that only the city's coordinates are sent, and only while the weather page is open. No account and no key are needed.
 - Water reminders and the to-do list stay on your PC.
-- To show Discord calls, the program recognizes Discord's call notification on your PC. For a short while after it, it looks for the call buttons in Discord's window (through Windows UI Automation) and presses them when you click them on the island. Nothing is sent anywhere, and the log only notes that a call came in or was answered, never who called.
 - The only other connection is to Discord, and only if you connect it.
 - The log file (`log.txt`) never contains message text.
 - With background blur on, the island doesn't appear in screenshots, recordings or screen sharing. Windows has to leave it out so the island can see what is behind itself.
