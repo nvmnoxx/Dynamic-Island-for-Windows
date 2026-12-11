@@ -21,23 +21,6 @@ func mk() (*island, *nop) {
 	return is, p
 }
 
-// openNav najeżdża na dół rozwiniętej wyspy, żeby wysunął się pasek z kropkami stron.
-func openNav(t *testing.T, is *island, at time.Time) time.Time {
-	t.Helper()
-	frame(is, 1.5)
-	for _, z := range is.zones {
-		if z.id == "navbar" {
-			is.mouse(z.x+4, z.y+z.h-4)
-			frame(is, 1.5)
-			at = run(is, at, .5)
-			frame(is, 1.5)
-			return at
-		}
-	}
-	t.Fatal("brak dołu wyspy")
-	return at
-}
-
 // over stawia kursor nad strefą (np. przed kręceniem kółkiem).
 func over(t *testing.T, is *island, id string, arg int) {
 	t.Helper()
@@ -55,9 +38,6 @@ func over(t *testing.T, is *island, id string, arg int) {
 // hit klika strefę po jej prawdziwych współrzędnych, jak użytkownik.
 func hit(t *testing.T, is *island, at time.Time, id string, arg int) time.Time {
 	t.Helper()
-	if id == "nav" { // kropki stron widać dopiero po najechaniu na dół wyspy
-		at = openNav(t, is, at)
-	}
 	frame(is, 1.5)
 	for i := len(is.zones) - 1; i >= 0; i-- {
 		z := is.zones[i]
@@ -845,7 +825,7 @@ func TestTabsAndClock(t *testing.T) {
 	at = hit(t, is, at, "tabup", 4) // powiadomienia w górę
 	at = hit(t, is, at, "tabdn", 0) // muzyka w dół
 	at = hit(t, is, at, "tabon", 0) // minutnik ukryty
-	if v := is.visibleTabs(); fmt.Sprint(v) != fmt.Sprint([]int{pgMedia, pgStop, pgNotif, pgAlarm}) {
+	if v := is.visibleTabs(); fmt.Sprint(v) != fmt.Sprint([]int{pgMedia, pgStop, pgNotif, pgAlarm, pgWater, pgTodo, pgWeather}) {
 		t.Fatal(v)
 	}
 	at = hit(t, is, at, "lang", 1)
@@ -875,7 +855,7 @@ func TestTabsAndClock(t *testing.T) {
 	}
 	// uszkodzona albo stara konfiguracja
 	x := newIsland(&nop{}, config{Tabs: []tabItem{{pgAlarm, false}, {pgAlarm, true}, {99, true}}})
-	if len(x.cfg.Tabs) != 5 || x.cfg.Tabs[0] != (tabItem{pgAlarm, false}) || !x.tabOn(pgMedia) {
+	if len(x.cfg.Tabs) != len(tabPages) || x.cfg.Tabs[0] != (tabItem{pgAlarm, false}) || !x.tabOn(pgMedia) || !x.tabOn(pgTodo) {
 		t.Fatal(x.cfg.Tabs)
 	}
 }
@@ -907,6 +887,11 @@ func TestTranslations(t *testing.T) {
 	for _, s := range sliders {
 		if pl[s.name] == "" {
 			t.Error("brak", s.name)
+		}
+	}
+	for _, f := range append(append([]feature{}, whatsNew...), tips...) { // ekran powitalny
+		if pl[f.title] == "" || pl[f.desc] == "" {
+			t.Error("brak", f.title, f.desc)
 		}
 	}
 	for e, p := range pl {
@@ -1134,5 +1119,42 @@ func TestVolumeFromWindows(t *testing.T) {
 	is.volume(.5, is.volSeq-2)
 	if is.vol != .5 {
 		t.Fatal("zgubione polecenie", is.vol)
+	}
+}
+
+// TestSlideNoOverlap: przy przesuwaniu stron o różnej szerokości (pogoda → ustawienia) treści
+// nie nachodzą na siebie, a strona, która odjeżdża, na końcu cała chowa się za krawędzią wyspy.
+func TestSlideNoOverlap(t *testing.T) {
+	is, _ := mk()
+	at := run(is, base, .5)
+	is.mouse(0, 20)
+	is.openPage(pgWeather)
+	at = run(is, at, 1)
+	if is.key != (viewKey{vPage, pgWeather}) {
+		t.Fatal("pogoda", is.key)
+	}
+	is.navStep(1) // z pogody na ustawienia
+	nav := is.navPages()
+	seen := 0
+	for i := 0; i < 90; i++ {
+		at = at.Add(time.Second / 60)
+		is.tick(at, 1.0/60)
+		l := is.slideBodies(nav, is.slide.v/100)
+		if len(l) == 2 {
+			seen++
+			a, b := l[0], l[1]
+			wa, wb := is.pageSpan(nav[a.k]), is.pageSpan(nav[b.k])
+			if b.off-a.off < (wa+wb)/2 {
+				t.Fatalf("klatka %d: strony nachodzą (%.0f < %.0f)", i, b.off-a.off, (wa+wb)/2)
+			}
+		}
+	}
+	if seen == 0 || is.cfg.Page != pgSettings {
+		t.Fatal("brak przejścia", seen, is.cfg.Page)
+	}
+	// tuż przed końcem pogoda jest już poza wyspą (wyspa ma szerokość ustawień)
+	l := is.slideBodies(nav, float32(len(nav)-1)-.001)
+	if a := l[0]; a.off+is.pageSpan(nav[a.k])/2 > -is.w.v/2+1 {
+		t.Fatal("pogoda widoczna na końcu", a.off)
 	}
 }

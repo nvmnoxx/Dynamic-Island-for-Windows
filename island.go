@@ -11,7 +11,7 @@ import (
 
 const (
 	appName    = "Dynamic Island"
-	appVersion = "1.3" // musi się zgadzać z tagiem wydania na GitHubie (v1.3)
+	appVersion = "1.4" // musi się zgadzać z tagiem wydania na GitHubie (v1.4)
 	appAuthor  = "noxxy"
 )
 
@@ -55,6 +55,7 @@ type notif struct {
 	Glyph                     string    // ikona dla komunikatów wyspy
 	URI                       string
 	Update                    string // wersja, którą można zainstalować z tego banera
+	Kind                      string // własne banery z przyciskami: "water" (przypomnienie o wodzie)
 }
 
 type platform interface {
@@ -77,9 +78,13 @@ type platform interface {
 	DiscordConnect(id, secret string) // puste id = rozłącz
 	Autostart(set, on bool) bool
 	Lyrics(q lyricsQuery)                  // tekst piosenki z LRCLIB; wynik wraca przez lyricsResult
+	Weather(lat, lon float64)              // pogoda z Open-Meteo; wynik wraca przez weatherResult
+	FindCity(name string)                  // wyszukiwanie miasta; wynik wraca przez cityResult
 	CheckUpdate()                          // wynik wraca przez updateResult
 	InstallUpdate(r *ghRelease, user bool) // pobiera i podmienia plik programu: updateProgress, updateReady albo updateFailed; user = kliknięte
 	Restart()                              // uruchamia program od nowa (po aktualizacji)
+	Window(name string)                    // osobne okno: "settings" (ustawienia) albo "welcome" (powitanie)
+	Quit()                                 // zamyka program
 }
 
 // reply to trwające odpisywanie na wiadomość.
@@ -123,6 +128,9 @@ type config struct {
 	Seconds   bool       `json:"sekundy"`
 	Lang      string     `json:"jezyk"` // "" angielski, "pl" polski
 	Tabs      []tabItem  `json:"katalogi"`
+	Todo      []task     `json:"zadania"`
+	Water     water      `json:"woda"`
+	Weather   weatherCfg `json:"pogoda"`
 	Lyrics    bool       `json:"napisy"`     // napisy do muzyki z LRCLIB
 	NoClock   bool       `json:"bez_zegara"` // data i godzina ukryte
 
@@ -146,6 +154,7 @@ const (
 	vPage
 	vBanner
 	vRing
+	vHud // krótki komunikat, np. podłączona ładowarka
 )
 
 const (
@@ -155,7 +164,13 @@ const (
 	pgAlarm
 	pgNotif
 	pgSettings
+	pgWater   // przypomnienie o wodzie
+	pgTodo    // lista zadań
+	pgWeather // pogoda
 )
+
+// tabPages: strony, które można ukryć i przestawiać w ustawieniach (bez ustawień, które są zawsze ostatnie).
+var tabPages = []int{pgMedia, pgTimer, pgStop, pgAlarm, pgNotif, pgWater, pgTodo, pgWeather}
 
 const (
 	actNone = iota
@@ -201,6 +216,9 @@ type island struct {
 	media         *media
 	lyr           lyricsState
 	batt          battery
+	battSeen      bool   // był już pierwszy odczyt baterii (start programu to nie podłączenie ładowarki)
+	hud           string // krótki komunikat: "charge"
+	hudUntil      int64
 	mediaPausedAt int64
 	mediaSeen     bool // coś grało od startu programu
 	peekUntil     int64
@@ -247,6 +265,20 @@ type island struct {
 	aed                        int     // edytowany alarm (numer+1)
 	lbl                        editor  // opis edytowanego alarmu
 	lblOn                      bool    // trwa wpisywanie opisu
+	todoEd                     editor  // nowe zadanie na liście
+	todoOn                     bool    // trwa wpisywanie zadania
+	tscroll                    int     // pierwsze widoczne zadanie
+	todoDay                    int     // dzień roku, dla którego posprzątano zrobione zadania
+	wSet                       bool    // na stronie wody zamiast wykresu widać ustawienia
+	wx                         *weatherNow
+	wxBusy, wxErr              bool
+	wxAsked                    int64
+	cityEd                     editor // wpisywane miasto
+	cityOn                     bool
+	cities                     []city
+	cityBusy, cityErr          bool
+	cityNone                   bool
+	prevVer                    string // wersja przed aktualizacją (ekran powitalny)
 	ascroll                    int
 	dragSl                     int // przeciągany suwak ustawień (numer+1)
 	slVal                      float32
@@ -268,8 +300,6 @@ type island struct {
 	nt                         spring // przejście z wyspy w wycięcie (x100)
 	focused                    bool
 	autoOn                     bool
-	navA                       spring // widoczność kropek stron (x100)
-	navHot                     bool   // kursor nad paskiem kropek
 	slide                      spring // położenie w kolejności stron (x100), przesuwanie przy zmianie strony
 	artA                       spring // ile koloru okładki w tle (x100): napisy na stronie muzyki i na małej wyspie
 
@@ -313,6 +343,7 @@ func newIsland(p platform, cfg config) *island {
 	is.cfg.Timer.Set = min(is.cfg.Timer.Set, maxTimer)
 	is.rul.v = float32(is.cfg.Timer.Set) / 60 * tickGap
 	is.cfg.Look.fix()
+	is.cfg.Water.fix()
 	is.fixTabs()
 	is.setTab = tabGeneral
 	is.lbl.kind = "label"
@@ -378,6 +409,9 @@ func (is *island) pick() viewKey {
 	}
 	if is.banner != nil {
 		return viewKey{vBanner, is.banner.ID}
+	}
+	if is.hudOn() {
+		return viewKey{vHud, 0}
 	}
 	if is.open {
 		return viewKey{vPage, int64(is.cfg.Page)}
@@ -461,6 +495,8 @@ func (is *island) baseSize(k viewKey) (w, h, y, r float32) {
 		return pageW, is.bannerH(is.banner), y, 32
 	case vRing:
 		return pageW, 80, y, 40
+	case vHud:
+		return hudW, hudH, y, hudH / 2
 	}
 	return 100, 30, y, 15
 }
@@ -505,6 +541,8 @@ func (is *island) tick(t time.Time, dt float32) {
 		is.stopRing()
 	}
 	is.tickUpdate()
+	is.tickWater()
+	is.tickWeather()
 	if is.banner != nil {
 		if is.hover && !is.banner.Sticky {
 			is.bannerUntil = max(is.bannerUntil, now+1500)
@@ -525,7 +563,7 @@ func (is *island) tick(t time.Time, dt float32) {
 		}
 		is.queue = is.queue[1:]
 	}
-	if is.open && !is.hover && !is.dragging && is.tedit == nil && is.hexed == nil && is.dced == 0 && !is.lblOn && now-is.leftAt > 700 && now > is.stay {
+	if is.open && !is.hover && !is.dragging && is.tedit == nil && is.hexed == nil && is.dced == 0 && !is.lblOn && !is.todoOn && !is.cityOn && now-is.leftAt > 700 && now > is.stay {
 		is.open = false
 	}
 	if is.tedit != nil && (!is.open || is.cfg.Page != pgTimer) {
@@ -533,6 +571,16 @@ func (is *island) tick(t time.Time, dt float32) {
 	}
 	if is.hexed != nil && (!is.open || is.cfg.Page != pgSettings) {
 		is.endHexEdit(true)
+	}
+	if is.todoOn && (!is.open || is.cfg.Page != pgTodo) {
+		is.endTodo(true)
+	}
+	if is.cityOn && (!is.open || is.cfg.Page != pgWeather) {
+		is.endCity()
+	}
+	if d := is.t.YearDay(); d != is.todoDay { // nowy dzień: zrobione wczoraj zadania znikają
+		is.todoDay = d
+		is.todoNewDay()
 	}
 	if is.aed > 0 && (!is.open || is.cfg.Page != pgAlarm) {
 		is.endLabel()
@@ -587,7 +635,6 @@ func (is *island) tick(t time.Time, dt float32) {
 	is.peek.step(dt, 300, 34)
 	is.glow.step(dt, 200, 28)
 	is.rollTitle(dt)
-	is.tickNav(dt)
 	is.tickSlide(dt)
 	is.artA.to = is.glowTarget() * 100
 	is.artA.step(dt, 400, 40)
@@ -643,7 +690,7 @@ func (is *island) tick(t time.Time, dt float32) {
 
 // wait zwraca, ile ms można odczekać do następnej klatki (0 = pełna płynność).
 func (is *island) wait() int {
-	for _, s := range []*spring{&is.w, &is.h, &is.y, &is.r, &is.bub, &is.peek, &is.glow, &is.volMix, &is.zoom, &is.pos, &is.nt, &is.rul, &is.laps, &is.lyr.y, &is.navA, &is.slide, &is.artA} {
+	for _, s := range []*spring{&is.w, &is.h, &is.y, &is.r, &is.bub, &is.peek, &is.glow, &is.volMix, &is.zoom, &is.pos, &is.nt, &is.rul, &is.laps, &is.lyr.y, &is.slide, &is.artA} {
 		if !s.still() {
 			return 0
 		}
@@ -702,9 +749,6 @@ func (is *island) setMedia(m *media) {
 		is.peekUntil = is.now + 3500
 	}
 }
-
-// setBattery: Windows co jakiś czas podaje stan baterii.
-func (is *island) setBattery(b battery) { is.batt = b }
 
 // addNotif dodaje powiadomienie do listy; pop = wysuń baner.
 func (is *island) addNotif(n *notif, pop bool) {
@@ -1262,7 +1306,19 @@ func (is *island) click(id string, arg int) {
 	if id != "albl" {
 		is.endLabel()
 	}
+	if id != "todoadd" && id != "todocheck" && id != "tododel" {
+		is.endTodo(true)
+	}
+	if id != "wxcity" && id != "wxpick" {
+		is.endCity()
+	}
 	switch id {
+	case "todocheck", "tododel", "todoadd":
+		is.clickTodo(id, arg)
+	case "wdrink", "wsnooze", "won", "wset", "wgoal", "wglass", "wevery", "wundo":
+		is.clickWater(id, arg)
+	case "wxcity", "wxpick", "wxrefresh", "wxview":
+		is.clickWeather(id, arg)
 	case "expand":
 		is.expand()
 	case "bubble":
@@ -1272,6 +1328,8 @@ func (is *island) click(id string, arg int) {
 		case actStop:
 			is.openPage(pgStop)
 		}
+	case "hud":
+		is.hudUntil = now
 	case "nav":
 		is.openPage(arg)
 		is.p.Save()
@@ -1410,6 +1468,10 @@ func (is *island) click(id string, arg int) {
 			is.closeBanner()
 			is.setTab, is.stay = tabUpdates, now+2000
 			is.openPage(pgSettings)
+		} else if n != nil && n.Kind == "water" {
+			is.closeBanner()
+			is.stay = now + 2000
+			is.openPage(pgWater)
 		} else if n != nil {
 			if n.Own {
 				if n.URI != "" {
@@ -1541,6 +1603,8 @@ func (is *island) click(id string, arg int) {
 		is.p.DiscordConnect("", "")
 	case "stab":
 		is.setTab = arg
+	case "swopen": // osobne okno ustawień
+		is.p.Window("settings")
 	case "color":
 		set := [][]string{bgColors, accentColors}[arg/10]
 		is.setColor(arg/10, set[arg%10])
@@ -1556,8 +1620,8 @@ func (is *island) click(id string, arg int) {
 		is.p.Save()
 	case "blur":
 		is.setBlur(!is.cfg.Look.BlurOn)
-	case "navstyle": // na dole ikony albo kropki stron
-		is.cfg.Look.Dots = arg == 1
+	case "navstyle": // na dole ikony, kropki albo nic
+		is.cfg.Look.Nav = arg
 		is.p.Save()
 	case "lookreset":
 		is.cfg.Look = defaultLook()
@@ -1653,11 +1717,19 @@ func (is *island) focusLost() {
 	is.endHexEdit(true)
 	is.endDiscordEdit()
 	is.endLabel()
+	is.endTodo(true)
+	is.endCity()
 }
 
 func (is *island) editor() *editor {
 	if is.lblOn {
 		return &is.lbl
+	}
+	if is.todoOn {
+		return &is.todoEd
+	}
+	if is.cityOn {
+		return &is.cityEd
 	}
 	if is.dced != 0 {
 		return []*editor{&is.dc.id, &is.dc.secret}[is.dced-1]
@@ -1692,6 +1764,10 @@ func (is *island) keydown(vk int, ctrl bool) {
 			is.endDiscordEdit()
 		} else if is.lblOn {
 			is.endLabel()
+		} else if is.todoOn {
+			is.endTodo(false)
+		} else if is.cityOn {
+			is.endCity()
 		} else if is.rep != nil {
 			is.replyBack()
 		}
@@ -1710,6 +1786,10 @@ func (is *island) keydown(vk int, ctrl bool) {
 			is.endDiscordEdit()
 		} else if is.lblOn {
 			is.endLabel()
+		} else if is.todoOn {
+			is.addTask() // pole zostaje otwarte na następne zadanie
+		} else if is.cityOn {
+			is.searchCity()
 		} else {
 			is.sendReply()
 		}
@@ -1921,6 +2001,11 @@ func (is *island) wheelPage(d int) bool {
 				is.scroll = max(0, min(is.scroll-d, len(is.notifs)-3))
 				return true
 			}
+		case "todocheck", "tododel":
+			if len(is.cfg.Todo) > todoRows {
+				is.tscroll = max(0, min(is.tscroll-d, len(is.cfg.Todo)-todoRows))
+				return true
+			}
 		case "aedit", "aon":
 			if is.aed == 0 && len(is.cfg.Alarms) > alarmRows {
 				is.ascroll = max(0, min(is.ascroll-d, len(is.cfg.Alarms)-alarmRows))
@@ -1949,7 +2034,7 @@ func (is *island) wheelPage(d int) bool {
 
 // passive: strefy, które nie reagują na kliknięcie (tło strony, dół wyspy, obszary dla kółka).
 func passive(id string) bool {
-	return id == "page" || id == "navbar" || id == "tlarea" || id == "laps"
+	return id == "page" || id == "tlarea" || id == "laps"
 }
 
 // setActions dopina do powiadomienia oryginalne przyciski z dymka Windows.
@@ -1968,19 +2053,6 @@ func (is *island) setChat(id int64) {
 			n.Chat = true
 		}
 	}
-}
-
-// tickNav: kropki stron wysuwają się po najechaniu na dół wyspy (przy ikonach to bez znaczenia).
-func (is *island) tickNav(dt float32) {
-	page := is.key.kind == vPage && is.hover
-	if !page {
-		is.navHot = false
-	}
-	is.navA.to = 0
-	if page && is.navHot && !is.dragging && is.cfg.Look.Dots {
-		is.navA.to = 100
-	}
-	is.navA.step(dt, 400, 40)
 }
 
 // tickSlide: położenie w kolejności stron goni bieżącą stronę; przy otwieraniu wyspy od razu na miejscu.

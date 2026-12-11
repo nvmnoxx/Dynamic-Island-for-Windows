@@ -1,6 +1,6 @@
 # Dynamic Island for Windows
 
-A lightweight, customizable Dynamic Island–style widget for Windows 11. It sits at the top of the screen, as a floating island or as a notch attached to the top edge, and shows your music, notifications, timer, stopwatch and alarms. You can control all of them right from the island.
+A lightweight, customizable Dynamic Island–style widget for Windows 11. It sits at the top of the screen, as a floating island or as a notch attached to the top edge, and shows your music, notifications, timer, stopwatch, alarms, water reminders, to-do list and weather. You can control all of them right from the island.
 
 ![Dynamic Island for Windows](docs/hero.png)
 
@@ -20,6 +20,12 @@ One portable `.exe` with no installer and no dependencies. Written in Go with no
 - Windows notifications appear on the island and stay in a list
 - Reply to chats (for example Discord) right from the island, open the app or dismiss
 - Mute notifications for an hour, until tomorrow or for good, or turn off only the sound
+- When you plug in the charger, the island briefly shows *Charging* and the battery level (only on PCs with a battery)
+
+**Water, to-do and weather**
+- **Water:** count glasses with one click and see today's total and chart. Reminders are off until you turn them on under **Settings** on the water page: then the island reminds you every hour (you choose the interval), between 8:00 and 22:00, until you reach your daily goal. *In 15 min* snoozes the reminder
+- **To-Do:** a short list of today's tasks with a counter. Tasks you check off are removed the next day
+- **Weather:** pick your city and see the temperature, rain chance, wind, humidity and air quality, with a forecast for the next 10 hours or the next 7 days (switch between **Hours** and **Days** above the forecast). The data comes from [Open-Meteo](https://open-meteo.com), no account needed
 
 **Timer, stopwatch and alarms**
 - Timer on a scrolling ruler: use the scroll wheel or drag it, up to 2 hours, or type the time
@@ -28,11 +34,13 @@ One portable `.exe` with no installer and no dependencies. Written in Go with no
 
 **Look and behavior**
 - The expanded island shows the date and time at the top, and the battery level if your PC has a battery. You can hide the clock in **Settings → General**
-- Switch pages with **Ctrl + scroll wheel** anywhere on the expanded island, or with the page icons at the bottom. Pages slide sideways, and a long jump flies quickly past the pages in between. In **Settings → Appearance → Navigation** you can swap the icons for dots that slide out when you point at the bottom of the island
+- Switch pages with **Ctrl + scroll wheel** anywhere on the expanded island, or with the page icons at the bottom. Pages slide sideways, and a long jump flies quickly past the pages in between. In **Settings → Appearance → Navigation** you can choose **Icons**, **Dots** (a line and dots, always visible) or **None** (nothing at the bottom; switch pages with Ctrl + scroll wheel)
 - Island or Notch style: float just below the top edge of the screen, or hang from it like a notch with curved corners
 - Background and accent colors, opacity, background blur, corners, size, position and edge gap
 - Always visible, visible only while something is active, or fully hidden until you point at the top edge
 - English and Polish
+- **Settings window:** all options in one window with a sidebar and search. Open it from the right-click menu (*Settings…*) or with the window button next to the settings tabs on the island. The settings on the island stay as they are
+- A welcome screen shows what's new the first time a new version starts
 
 **Updates**
 - Checks GitHub for a new version and tells you on the island. One click downloads it, replaces the program file and restarts
@@ -44,6 +52,12 @@ One portable `.exe` with no installer and no dependencies. Written in Go with no
 ![Notch style](docs/notch.png)
 
 ![Lyrics](docs/lyrics.png)
+
+![Weather, to-do and water](docs/pages.png)
+
+![Water reminder and charger](docs/alerts.png)
+
+![Settings window and welcome screen](docs/settings.png)
 
 ## Download
 
@@ -58,8 +72,10 @@ Requirements: Windows 11, 64-bit.
 
 - **Click** the island to expand it, **right-click** for the menu.
 - **Scroll** over the music timeline to change the volume, over the timer ruler or time to set minutes, over the laps or a long list to see more. Elsewhere the wheel does nothing, so you can't change anything by accident.
-- **Switch pages** with **Ctrl + scroll wheel** anywhere on the expanded island (it never touches the volume, timer or lists), or with the icons at the bottom.
-- **Settings** are under the last icon. There you can also turn on *Start with Windows*.
+- **Switch pages** with **Ctrl + scroll wheel**: hold Ctrl and turn the wheel anywhere on the expanded island to go to the next or previous page, quickly and without aiming at small buttons. It never touches the volume, timer or lists. You can also click the icons or dots at the bottom.
+- **Settings** are under the last icon, or in their own window: right-click the island and choose **Settings…**. There you can also turn on *Start with Windows*. In the window, type in the search box to find any option.
+- **Water, To-Do and Weather** are pages of their own. You can hide any page or change their order in **Settings → General** (on the island) or **Settings → Tabs** (in the window).
+- **Weather:** on the weather page, click the city name and type a city, then press Enter and pick it from the list.
 - **Lyrics:** on the music page, click the speech bubble left of the controls. The island widens and shows the words of the song as it plays, and the small island shows the current line instead of the cover and title. Click the bubble again to hide them.
 - To switch between the island and the notch, open **Settings → Appearance → Style**.
 
@@ -87,6 +103,8 @@ Treat the Client Secret like a password and don't share it with anyone. The isla
 - The program connects to GitHub to look for a new version (at start and every 6 hours) and to download it. It sends nothing about you. You can turn this off in **Settings → Updates**.
 - With lyrics turned on, the program asks [LRCLIB](https://lrclib.net) for the words of the song that is playing. It sends only the title, artist and length of the song, and only while lyrics are on.
 - To make the lyrics background pulse with the bass, the program listens to the sound your PC plays (around 125 Hz), only while lyrics are shown (on the music page or the small island) and music is playing. The sound is only measured on your PC; it is never recorded, saved or sent.
+- With a city set, the weather page asks [Open-Meteo](https://open-meteo.com) for the weather. When you search for a city, the name you type is sent; after that only the city's coordinates are sent, and only while the weather page is open. No account and no key are needed.
+- Water reminders and the to-do list stay on your PC.
 - The only other connection is to Discord, and only if you connect it.
 - The log file (`log.txt`) never contains message text.
 - With background blur on, the island doesn't appear in screenshots, recordings or screen sharing. Windows has to leave it out so the island can see what is behind itself.

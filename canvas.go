@@ -230,6 +230,13 @@ func (c *canvas) rect(x, y, w, h, r float32, col rgb, alpha float32) {
 	}
 }
 
+// fill zamalowuje całe płótno jednym kolorem (tło okna).
+func (c *canvas) fill(col rgb) {
+	for i := 0; i+3 < len(c.pix); i += 4 {
+		c.pix[i], c.pix[i+1], c.pix[i+2], c.pix[i+3] = col.b, col.g, col.r, 255
+	}
+}
+
 func (c *canvas) circle(cx, cy, r float32, col rgb, alpha float32) {
 	c.rect(cx-r, cy-r, 2*r, 2*r, r, col, alpha)
 }

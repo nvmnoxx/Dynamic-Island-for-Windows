@@ -591,17 +591,17 @@ func TestAutoUpdate(t *testing.T) {
 
 func TestNoteVersion(t *testing.T) {
 	for _, c := range []struct {
-		last   string
-		banner bool
-	}{{"1.0", true}, {"", false}, {appVersion, false}, {"99.0", false}} {
-		is, _ := mk()
+		last    string
+		welcome bool
+	}{{"1.0", true}, {"", true}, {appVersion, false}, {"99.0", false}} {
+		is, p := mk()
 		is.cfg.LastVer = c.last
 		is.noteVersion()
-		if (len(is.queue) == 1) != c.banner || is.cfg.LastVer != appVersion {
-			t.Errorf("%q: %d", c.last, len(is.queue))
+		if (logCount(p, "win:welcome") == 1) != c.welcome || is.cfg.LastVer != appVersion || len(is.queue) != 0 {
+			t.Errorf("%q: %v", c.last, p.log)
 		}
-		if c.banner && !strings.Contains(is.queue[0].Title, appVersion) {
-			t.Error(is.queue[0].Title)
+		if c.welcome && is.prevVer != c.last {
+			t.Error(is.prevVer)
 		}
 	}
 	if newer("1.0", appVersion) || !newer(appVersion, "1.0") {

@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"runtime/debug"
+	"slices"
 	"sync"
 	"syscall"
 	"time"
@@ -49,6 +50,8 @@ type app struct {
 	hidden    bool // okno pominięte przy przechwytywaniu ekranu
 	back      *backdrop
 	chime     []byte
+	wins      []*pwin // okna ustawień i powitania
+	panelProc uintptr
 }
 
 var A app
@@ -123,8 +126,13 @@ func (a *app) Save() {
 	a.dirty = true
 	notifsOff.Store(a.is.cfg.NoNotifs)
 }
-func (a *app) Menu()            { a.wantMenu = true }
-func (a *app) OpenURI(u string) { go shellOpen(u) }
+func (a *app) Menu() { a.wantMenu = true }
+func (a *app) OpenURI(u string) {
+	if u == uriLogs {
+		u = dataDir()
+	}
+	go shellOpen(u)
+}
 
 func (a *app) Volume(seq int, delta, abs float32) {
 	if delta == 0 && abs < 0 {
@@ -398,7 +406,7 @@ func (a *app) showMenu() {
 		pAppendMenu.Call(h, f, uintptr(id), uintptr(unsafe.Pointer(u16(t))))
 	}
 	sep := func() { pAppendMenu.Call(m, 0x800, 0, 0) }
-	add(m, 1, tr("Settings"), false)
+	add(m, 1, tr("Settings…"), false)
 	add(m, 2, tr("Mute notifications"), a.is.quiet())
 	add(m, 3, tr("Receive notifications"), !cfg.NoNotifs)
 	sep()
@@ -420,8 +428,7 @@ func (a *app) showMenu() {
 	}
 	switch r {
 	case 1:
-		a.is.openPage(pgSettings)
-		a.is.leftAt = a.is.now + 4000
+		a.Window("settings")
 	case 2:
 		if a.is.quiet() {
 			a.is.click("mute", 3)
@@ -436,7 +443,7 @@ func (a *app) showMenu() {
 	case 6:
 		a.OpenURI(dataDir())
 	case 9:
-		pPostQuit.Call(0)
+		a.Quit()
 	}
 	a.saveNow()
 }
@@ -513,6 +520,11 @@ func (a *app) wndProc(h, msg, wp, lp uintptr) uintptr {
 			}
 		}
 		return 0
+	case 0x218: // WM_POWERBROADCAST: PBT_APMPOWERSTATUSCHANGE, np. podłączona ładowarka
+		if wp == 0xA {
+			a.is.setBattery(readBattery())
+		}
+		return 1
 	case 0x7E, 0x2E0, 0x1A:
 		a.refreshMonitor()
 		return 0
@@ -695,7 +707,9 @@ func main() {
 			cfg = defaultConfig()
 		}
 	}
-	cfg.Page = min(max(cfg.Page, 0), pgNotif)
+	if cfg.Page != pgSettings && !slices.Contains(tabPages, cfg.Page) {
+		cfg.Page = pgTimer
+	}
 	cfg.Alarms = cfg.Alarms[:min(len(cfg.Alarms), maxAlarms)]
 	for i := range cfg.Alarms {
 		al := &cfg.Alarms[i]
@@ -820,6 +834,7 @@ func (a *app) loop() {
 			}
 		}
 		a.render()
+		a.refreshWins(now)
 		a.refreshCursor()
 		if a.dirty {
 			a.saveNow()
