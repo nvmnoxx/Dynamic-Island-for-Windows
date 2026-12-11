@@ -289,6 +289,11 @@ func main() {
 			is.wx = sampleWeather(is.now)
 			page(is, pgWeather)
 		},
+		"1w_wxdays": func(is *island) {
+			is.cfg.Weather = weatherCfg{City: "Warszawa", Region: "Mazowieckie, Polska", Days: true}
+			is.wx = sampleWeather(is.now)
+			page(is, pgWeather)
+		},
 		"1s_wxcity": func(is *island) {
 			is.cfg.Weather = weatherCfg{City: "Warszawa"}
 			is.wx = sampleWeather(is.now)
@@ -705,6 +710,12 @@ func sampleWeather(now int64) *weatherNow {
 			code = 0
 		}
 		w.Hours = append(w.Hours, weatherHour{At: h + int64(i)*3600000, Temp: 12 - float64(i)*.45, Rain: rain, Code: code, Day: i < 4})
+	}
+	t := time.UnixMilli(now)
+	day := time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC)
+	for i := 0; i < wxDays; i++ {
+		w.Days = append(w.Days, weatherDay{Date: day.AddDate(0, 0, i), Max: []float64{15, 13, 9, 7, 8, 11, 12}[i], Min: []float64{7, 6, 3, -1, 0, 4, 5}[i],
+			Rain: []int{70, 40, 10, 0, 20, 60, 30}[i], Code: []int{61, 3, 2, 0, 71, 61, 2}[i]})
 	}
 	return w
 }

@@ -26,7 +26,7 @@ One portable `.exe` with no installer and no dependencies. Written in Go with no
 **Water, to-do and weather**
 - **Water:** count glasses with one click and see today's total and chart. Reminders are off until you turn them on under **Settings** on the water page: then the island reminds you every hour (you choose the interval), between 8:00 and 22:00, until you reach your daily goal. *In 15 min* snoozes the reminder
 - **To-Do:** a short list of today's tasks with a counter. Tasks you check off are removed the next day
-- **Weather:** pick your city and see the temperature, the next 10 hours, rain chance, wind, humidity and air quality (from [Open-Meteo](https://open-meteo.com), no account needed)
+- **Weather:** pick your city and see the temperature, rain chance, wind, humidity and air quality, with a forecast for the next 10 hours or the next 7 days (switch between **Hours** and **Days** above the forecast). The data comes from [Open-Meteo](https://open-meteo.com), no account needed
 
 **Timer, stopwatch and alarms**
 - Timer on a scrolling ruler: use the scroll wheel or drag it, up to 2 hours, or type the time

@@ -87,9 +87,19 @@ func TestSetWin(t *testing.T) {
 		t.Fatal("strony", is.cfg.Tabs)
 	}
 
-	// pogoda: pole miasta i Enter
+	// pogoda: prognoza na dni, pole miasta i Enter
 	tap(t, sw, &sw.ui, "swsec", secWeather)
-	tap(t, sw, &sw.ui, "swrow", 1<<4)
+	tap(t, sw, &sw.ui, "swrow", rowOf(t, sw, "Forecast")<<4|1)
+	if !is.cfg.Weather.Days {
+		t.Fatal("prognoza na dni")
+	}
+	field := -1
+	for i, r := range sw.rows {
+		if r.kind == rField {
+			field = i
+		}
+	}
+	tap(t, sw, &sw.ui, "swrow", field<<4)
 	if sw.focus != &sw.city {
 		t.Fatal("fokus pola miasta")
 	}

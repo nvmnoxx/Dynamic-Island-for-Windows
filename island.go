@@ -1322,7 +1322,7 @@ func (is *island) click(id string, arg int) {
 		is.clickTodo(id, arg)
 	case "wdrink", "wsnooze", "won", "wset", "wgoal", "wglass", "wevery", "wundo":
 		is.clickWater(id, arg)
-	case "wxcity", "wxpick", "wxrefresh":
+	case "wxcity", "wxpick", "wxrefresh", "wxview":
 		is.clickWeather(id, arg)
 	case "caccept", "cdecline", "cignore":
 		is.clickCall(id)

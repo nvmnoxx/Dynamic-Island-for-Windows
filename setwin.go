@@ -304,6 +304,7 @@ func (sw *setWin) sections() []ssec {
 		place = wc.City
 	}
 	find := sgroup{rows: []srow{
+		{kind: rChoice, title: tr("Forecast"), opts: []string{tr("Hours"), tr("Days")}, sel: onOff(wc.Days), act: func(i int) { is.click("wxview", i) }},
 		{kind: rInfo, title: tr("City"), val: place},
 		{kind: rField, val: tr("Search for a city and press Enter"), ed: &sw.city, act: func(int) { sw.focus = &sw.city }},
 	}, note: tr("Weather comes from Open-Meteo. Only the city name and its coordinates are sent.")}

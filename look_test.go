@@ -252,6 +252,11 @@ func TestAccentEverywhere(t *testing.T) {
 		"water":   func(is *island) { sampleWater(is); is.openPage(pgWater) },
 		"todo":    func(is *island) { is.cfg.Todo = sampleTasks(is.now); is.openPage(pgTodo) },
 		"weather": func(is *island) { is.cfg.Weather.City = "X"; is.wx = sampleWeather(is.now); is.openPage(pgWeather) },
+		"wxdays": func(is *island) {
+			is.cfg.Weather.City, is.cfg.Weather.Days = "X", true
+			is.wx = sampleWeather(is.now)
+			is.openPage(pgWeather)
+		},
 		"call":    func(is *island) { is.callState(true, "Ola") },
 		"battery": func(is *island) { is.setBattery(battery{ok: true, pct: .5, charging: true}); is.openPage(pgTimer) },
 		"battlow": func(is *island) {

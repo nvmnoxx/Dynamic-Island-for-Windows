@@ -188,7 +188,7 @@ var pl = map[string]string{
 	"Count glasses and get a gentle reminder":   "Licz szklanki i dostawaj delikatne przypomnienia",
 	"To-Do list":                                "Lista zadań",
 	"Today's tasks right on the island":         "Dzisiejsze zadania prosto na wyspie",
-	"Now and the next hours for your city":      "Teraz i w najbliższych godzinach w twoim mieście",
+	"Now, the next hours and the next 7 days":   "Teraz, najbliższe godziny i kolejne 7 dni",
 	"Discord calls":                             "Połączenia z Discorda",
 	"Accept, decline or ignore from the island": "Odbierz, odrzuć albo zignoruj z wyspy",
 	"Charger notice":                            "Podłączona ładowarka",
@@ -205,4 +205,6 @@ var pl = map[string]string{
 	"Quick replies, also exactly on Discord":    "Szybkie odpowiedzi, też dokładnie na Discordzie",
 	"Make it yours":                             "Po swojemu",
 	"Colors, size and style in Settings":        "Kolory, wielkość i styl w ustawieniach",
+	// prognoza na dni
+	"Forecast": "Prognoza", "Hours": "Godziny", "Days": "Dni",
 }

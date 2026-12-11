@@ -23,6 +23,7 @@ type weatherCfg struct {
 	Region string  `json:"region"`
 	Lat    float64 `json:"szerokosc"`
 	Lon    float64 `json:"dlugosc"`
+	Days   bool    `json:"dni"` // prognoza na kolejne dni zamiast godzin
 }
 
 // city: wynik wyszukiwania miasta.
@@ -43,6 +44,7 @@ type weatherNow struct {
 	Min, Max    float64 // dziś
 	AQI         int     // europejski indeks jakości powietrza; -1 = brak
 	Hours       []weatherHour
+	Days        []weatherDay
 }
 
 type weatherHour struct {
@@ -53,9 +55,18 @@ type weatherHour struct {
 	Day  bool
 }
 
+// weatherDay: prognoza na jeden dzień; Date to data w strefie czasowej miasta (zapisana jako UTC).
+type weatherDay struct {
+	Date     time.Time
+	Max, Min float64
+	Rain     int // największe prawdopodobieństwo opadów w ciągu dnia (%)
+	Code     int
+}
+
 const (
 	weatherW     = 660
 	wxHours      = 10         // godzin na wykresie
+	wxDays       = 7          // dni w prognozie dziennej (z dzisiejszym)
 	wxFresh      = 15 * 60000 // tak długo dane są aktualne
 	wxRetry      = 60000
 	wxLeft       = 300 // szerokość lewej kolumny
@@ -159,14 +170,19 @@ func (wc *weatherClient) forecast(lat, lon float64, now int64) (*weatherNow, err
 			IsDay []*float64 `json:"is_day"`
 		} `json:"hourly"`
 		Daily struct {
-			Max []*float64 `json:"temperature_2m_max"`
-			Min []*float64 `json:"temperature_2m_min"`
+			Time []int64    `json:"time"`
+			Max  []*float64 `json:"temperature_2m_max"`
+			Min  []*float64 `json:"temperature_2m_min"`
+			Code []*float64 `json:"weather_code"`
+			Rain []*float64 `json:"precipitation_probability_max"`
 		} `json:"daily"`
+		Offset int64 `json:"utc_offset_seconds"` // strefa czasowa miasta
 	}
 	ll := url.Values{"latitude": {fmt.Sprintf("%.4f", lat)}, "longitude": {fmt.Sprintf("%.4f", lon)}, "timezone": {"auto"}, "timeformat": {"unixtime"}}
 	q := url.Values{"current": {"temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,wind_direction_10m,is_day"},
-		"hourly": {"temperature_2m,precipitation_probability,weather_code,is_day"}, "daily": {"temperature_2m_max,temperature_2m_min"},
-		"forecast_days": {"2"}}
+		"hourly":        {"temperature_2m,precipitation_probability,weather_code,is_day"},
+		"daily":         {"temperature_2m_max,temperature_2m_min,weather_code,precipitation_probability_max"},
+		"forecast_days": {strconv.Itoa(wxDays)}}
 	for k, x := range ll {
 		q[k] = x
 	}
@@ -202,6 +218,17 @@ func (wc *weatherClient) forecast(lat, lon float64, now int64) (*weatherNow, err
 		}
 		w.Hours = append(w.Hours, weatherHour{At: ms, Temp: *h.Temp[i], Rain: int(at(h.Rain, i)), Code: int(at(h.Code, i)), Day: i >= len(h.IsDay) || at(h.IsDay, i) != 0})
 		if len(w.Hours) == wxHours {
+			break
+		}
+	}
+	// kolejne dni: daty liczone w strefie czasowej miasta, nie komputera
+	d := v.Daily
+	for i, t := range d.Time {
+		if i >= len(d.Max) || i >= len(d.Min) || d.Max[i] == nil || d.Min[i] == nil {
+			continue
+		}
+		w.Days = append(w.Days, weatherDay{Date: time.Unix(t+v.Offset, 0).UTC(), Max: *d.Max[i], Min: *d.Min[i], Rain: int(at(d.Rain, i)), Code: int(at(d.Code, i))})
+		if len(w.Days) == wxDays {
 			break
 		}
 	}
@@ -397,6 +424,9 @@ func (is *island) clickWeather(id string, arg int) {
 		if !is.wxBusy && is.cfg.Weather.City != "" {
 			is.askWeather()
 		}
+	case "wxview": // prognoza: 0 godziny, 1 dni
+		is.cfg.Weather.Days = arg == 1
+		is.p.Save()
 	}
 }
 
@@ -486,7 +516,38 @@ func (is *island) pageWeather(c *canvas) {
 	}
 	c.icon("reset", rx, 218, 14, white, a)
 	if !is.cityOn {
-		is.weatherChart(c, w)
+		is.forecastTabs(c)
+		if is.cfg.Weather.Days {
+			is.weatherDays(c, w)
+		} else {
+			is.weatherChart(c, w)
+		}
+	}
+}
+
+// forecastTabs: nad prognozą napis i przełącznik „Godziny” / „Dni”.
+func (is *island) forecastTabs(c *canvas) {
+	x0, x1 := float32(wxLeft+30), float32(weatherW-18)
+	opts := []string{tr("Hours"), tr("Days")}
+	tw := float32(0)
+	for _, o := range opts {
+		tw += measure(o, 12, semi) + 24
+	}
+	x := x1 - tw
+	c.text(x0, 30, ellipsis(tr("Forecast"), 12.5, semi, x-x0-8), 12.5, semi, 0, gray, 1)
+	c.rect(x, 13, tw, 26, 13, white, .08)
+	for i, o := range opts {
+		ow := measure(o, 12, semi) + 24
+		on := is.cfg.Weather.Days == (i == 1)
+		al := float32(.6)
+		if hot := is.zone(x, 13, ow, 26, "wxview", i); on {
+			c.rect(x+2, 15, ow-4, 22, 11, white, .18)
+			al = 1
+		} else if hot {
+			al = .85
+		}
+		c.text(x+ow/2, 30.4, o, 12, semi, .5, white, al)
+		x += ow
 	}
 }
 
@@ -506,17 +567,17 @@ func (is *island) weatherChart(c *canvas, w *weatherNow) {
 		mid := (hi + lo) / 2
 		lo, hi = mid-2, mid+2
 	}
-	const ty0, ty1 = 64, 104 // linia temperatury
-	const by1, bh = 182, 46  // słupki opadów: dół i największa wysokość
+	const ty0, ty1 = 94, 128 // linia temperatury
+	const by1, bh = 194, 38  // słupki opadów: dół i największa wysokość
 	ys := make([]float32, n)
 	for i, h := range w.Hours {
 		ys[i] = ty1 - float32((h.Temp-lo)/(hi-lo))*(ty1-ty0)
 	}
-	c.rect(x0, 18, step, 196, 8, white, .05) // teraz
+	c.rect(x0, 48, step, 176, 8, white, .05) // teraz
 	for i, h := range w.Hours {
 		cx := x0 + step*(float32(i)+.5)
 		_, ic := wxInfo(h.Code, h.Day)
-		c.icon(ic, cx, 34, 20, wxColor(ic), 1)
+		c.icon(ic, cx, 64, 20, wxColor(ic), 1)
 		if i+1 < n { // linia do następnej godziny
 			nx := x0 + step*(float32(i)+1.5)
 			segs := 8
@@ -538,9 +599,61 @@ func (is *island) weatherChart(c *canvas, w *weatherNow) {
 		if i == 0 {
 			lbl = tr("Now")
 		}
-		c.text(cx, 200, lbl, 11.5, reg, .5, map[bool]rgb{true: white, false: gray}[i == 0], 1)
+		c.text(cx, 213, lbl, 11.5, reg, .5, map[bool]rgb{true: white, false: gray}[i == 0], 1)
 	}
 	c.rect(x0, by1, x1-x0, 1, 0, white, .12)
+}
+
+// weatherDays: kolejne dni: nazwa dnia, ikona, najwyższa i najniższa temperatura z paskiem
+// zakresu (wspólna skala tygodnia) i szansa na opady.
+func (is *island) weatherDays(c *canvas, w *weatherNow) {
+	n := len(w.Days)
+	if n == 0 {
+		return
+	}
+	x0, x1 := float32(wxLeft+30), float32(weatherW-18)
+	step := (x1 - x0) / float32(n)
+	lo, hi := math.Inf(1), math.Inf(-1)
+	for _, d := range w.Days {
+		lo, hi = math.Min(lo, d.Min), math.Max(hi, d.Max)
+	}
+	if hi-lo < 4 {
+		mid := (hi + lo) / 2
+		lo, hi = mid-2, mid+2
+	}
+	const ry0, ry1 = 124, 178 // pasek zakresu temperatur
+	y := func(t float64) float32 { return ry1 - float32((t-lo)/(hi-lo))*(ry1-ry0) }
+	c.rect(x0, 48, step, 176, 8, white, .05) // dziś
+	for i, d := range w.Days {
+		cx := x0 + step*(float32(i)+.5)
+		lbl := dayName(d.Date)
+		if i == 0 {
+			lbl = tr("Today")
+		}
+		c.text(cx, 66, ellipsis(lbl, 12, semi, step-4), 12, semi, .5, map[bool]rgb{true: white, false: gray}[i == 0], 1)
+		_, ic := wxInfo(d.Code, true)
+		c.icon(ic, cx, 88, 20, wxColor(ic), 1)
+		c.text(cx, 117, fmtTemp(d.Max), 12.5, semi, .5, white, 1)
+		top, bot := y(d.Max), y(d.Min)
+		if bot-top < 6 {
+			m := (top + bot) / 2
+			top, bot = m-3, m+3
+		}
+		c.rect(cx-3, ry0, 6, ry1-ry0, 3, white, .1)
+		c.rect(cx-3, top, 6, bot-top, 3, orange, 1)
+		c.text(cx, 195, fmtTemp(d.Min), 12.5, reg, .5, gray, 1)
+		if d.Rain >= 10 {
+			c.text(cx, 213, fmt.Sprintf("%d%%", d.Rain), 11, reg, .5, blue, 1)
+		}
+	}
+}
+
+// dayName: krótka nazwa dnia tygodnia („pt.”, „Fri”).
+func dayName(t time.Time) string {
+	if polish.Load() {
+		return weekDaysPL[t.Weekday()]
+	}
+	return weekDays[t.Weekday()]
 }
 
 // cityField: pole wpisywania miasta (Enter szuka, Esc zamyka).

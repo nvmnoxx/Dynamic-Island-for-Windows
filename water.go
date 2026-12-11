@@ -178,21 +178,20 @@ func (is *island) pageWater(c *canvas) {
 	if pc > 0 {
 		c.rect(22, 128, max(6, (lw-22)*min(pc, 1)), 6, 3, blue, 1)
 	}
-	// przyciski: Wypij i Ustawienia
+	// przyciski: Wypij i Ustawienia, tej samej szerokości, ikona z napisem na środku
+	const bw = (lw - 22 - 8) / 2
 	ba := float32(.22)
-	if is.zone(22, 146, 112, 32, "wdrink", 0) {
+	if is.zone(22, 146, bw, 32, "wdrink", 0) {
 		ba = .32
 	}
-	c.rect(22, 146, 112, 32, 16, blue, ba)
-	c.icon("drop", 46, 162, 15, white, 1)
-	c.text(60, 166.6, tr("Drink"), 13, semi, 0, white, 1)
+	c.rect(22, 146, bw, 32, 16, blue, ba)
+	iconText(c, 22, 146, bw, "drop", tr("Drink"), .1)
 	sb := float32(.1)
-	if is.zone(142, 146, lw-142, 32, "wset", 0) || is.wSet {
+	if is.zone(22+bw+8, 146, bw, 32, "wset", 0) || is.wSet {
 		sb = .16
 	}
-	c.rect(142, 146, lw-142, 32, 16, white, sb)
-	c.icon("gear", 164, 162, 15, white, .9)
-	c.text(178, 166.6, ellipsis(tr("Settings"), 13, semi, lw-178-10), 13, semi, 0, white, 1)
+	c.rect(22+bw+8, 146, bw, 32, 16, white, sb)
+	iconText(c, 22+bw+8, 146, bw, "gear", tr("Settings"), 0)
 
 	c.rect(lw+20, 22, 1, 156, 0, white, .14)
 	if is.wSet {
@@ -200,6 +199,15 @@ func (is *island) pageWater(c *canvas) {
 		return
 	}
 	is.waterChart(c, lw+40, waterW-58)
+}
+
+// iconText: ikona i napis wyśrodkowane razem w przycisku o wysokości 32.
+func iconText(c *canvas, x, y, w float32, ic, t string, dim float32) {
+	t = ellipsis(t, 13, semi, w-44)
+	tw := 15 + 7 + measure(t, 13, semi)
+	sx := x + (w-tw)/2
+	c.icon(ic, sx+7.5, y+16, 15, white, 1-dim)
+	c.text(sx+22, y+20.6, t, 13, semi, 0, white, 1)
 }
 
 // waterChart: wypite w ostatnich godzinach (słupki co godzinę), skala po prawej.

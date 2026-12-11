@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 // fakeMeteo udaje Open-Meteo: wyszukiwanie miasta, prognozę i jakość powietrza.
@@ -27,6 +28,14 @@ func fakeMeteo(t *testing.T, now int64, airOK bool) *weatherClient {
 			if q.Get("latitude") == "" || q.Get("timeformat") != "unixtime" {
 				t.Error("zapytanie", r.URL.RawQuery)
 			}
+			if q.Get("forecast_days") != "7" || !strings.Contains(q.Get("daily"), "precipitation_probability_max") {
+				t.Error("prognoza dzienna", r.URL.RawQuery)
+			}
+			// północ w Tokio (UTC+9) to jeszcze poprzedni dzień w UTC: data dnia liczona w strefie miasta
+			var days []string
+			for i := 0; i < 8; i++ {
+				days = append(days, fmt.Sprint(time.Date(2026, 12, 8+i, 0, 0, 0, 0, time.FixedZone("JST", 9*3600)).Unix()))
+			}
 			var times, temps, rain, codes []string
 			for i := -2; i < 14; i++ {
 				times = append(times, fmt.Sprint(h+int64(i)*3600))
@@ -42,8 +51,9 @@ func fakeMeteo(t *testing.T, now int64, airOK bool) *weatherClient {
 			}
 			fmt.Fprintf(w, `{"current":{"temperature_2m":11.6,"apparent_temperature":10.8,"relative_humidity_2m":86,"weather_code":61,"wind_speed_10m":12.4,"wind_direction_10m":45,"is_day":1},
 				"hourly":{"time":[%s],"temperature_2m":[%s],"precipitation_probability":[%s],"weather_code":[%s]},
-				"daily":{"temperature_2m_max":[15.2,14],"temperature_2m_min":[6.8,5]}}`,
-				strings.Join(times, ","), strings.Join(temps, ","), strings.Join(rain, ","), strings.Join(codes, ","))
+				"daily":{"time":[%s],"temperature_2m_max":[15.2,14,null,9,8,7,6,5],"temperature_2m_min":[6.8,5,4,3,2,1,0,-1],
+				"weather_code":[61,3,0,0,null,2,2,1],"precipitation_probability_max":[80,null,0,0,10,20,30,40]},"utc_offset_seconds":32400}`,
+				strings.Join(times, ","), strings.Join(temps, ","), strings.Join(rain, ","), strings.Join(codes, ","), strings.Join(days, ","))
 		case "/air":
 			if !airOK {
 				w.WriteHeader(500)
@@ -72,6 +82,11 @@ func TestWeatherClient(t *testing.T) {
 	}
 	if w.Hours[0].At > now || now-w.Hours[0].At >= 3600000 || w.Hours[3].Rain != 0 || w.Hours[4].Rain != 80 {
 		t.Fatal("od bieżącej godziny", w.Hours[:5])
+	}
+	// dzień bez najwyższej temperatury pominięty, najwyżej 7 dni, brakujące pola jako zero
+	if d := w.Days; len(d) != wxDays || d[0].Date.Day() != 8 || d[0].Date.Weekday() != time.Tuesday || d[0].Max != 15.2 || d[0].Rain != 80 ||
+		d[1].Rain != 0 || d[2].Date.Day() != 11 || d[3].Code != 0 || d[6].Max != 5 {
+		t.Fatal("dni", d)
 	}
 	if s := w.rainNote(); !strings.Contains(s, "from about") || !strings.Contains(s, "to") {
 		t.Fatal(s)
@@ -119,6 +134,15 @@ func TestWeatherPage(t *testing.T) {
 	at = hit(t, is, at, "wxrefresh", 0)
 	if logCount(p, "weather") != 2 {
 		t.Fatal("odświeżanie", p.log)
+	}
+	// prognoza: godziny albo dni, zapamiętane w ustawieniach
+	at = hit(t, is, at, "wxview", 1)
+	if !is.cfg.Weather.Days {
+		t.Fatal("dni")
+	}
+	at = hit(t, is, at, "wxview", 0)
+	if is.cfg.Weather.Days || logCount(p, "weather") != 2 {
+		t.Fatal("godziny", p.log)
 	}
 	is.weatherResult(nil, fmt.Errorf("offline")) // błąd: zostają stare dane
 	if is.wx != w || !is.wxErr {
