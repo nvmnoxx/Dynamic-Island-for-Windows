@@ -280,6 +280,9 @@ type island struct {
 	cityBusy, cityErr          bool
 	cityNone                   bool
 	callIgnored                bool   // użytkownik zignorował trwające połączenie: baner nie wraca
+	callSrc                    *notif // dymek Discorda, z którego wiadomo o połączeniu
+	callEnd                    int64  // do kiedy baner z dymka czeka bez potwierdzenia z okna Discorda
+	callUI                     bool   // Windows widzi przyciski połączenia w Discordzie
 	prevVer                    string // wersja przed aktualizacją (ekran powitalny)
 	ascroll                    int
 	dragSl                     int // przeciągany suwak ustawień (numer+1)
@@ -547,6 +550,7 @@ func (is *island) tick(t time.Time, dt float32) {
 	is.tickUpdate()
 	is.tickWater()
 	is.tickWeather()
+	is.tickCall()
 	if is.banner != nil {
 		if is.hover && !is.banner.Sticky {
 			is.bannerUntil = max(is.bannerUntil, now+1500)
@@ -770,6 +774,11 @@ func (is *island) addNotif(n *notif, pop bool) {
 	if pop && is.isMuted(n) {
 		pop = false
 		n.Seen = n.Seen || is.appMuted(n) >= 0
+	}
+	if pop && isCallNote(n) { // połączenie: zamiast zwykłego dymka baner z Odbierz / Odrzuć / Ignoruj
+		n.Seen = true
+		is.callRing(n)
+		return
 	}
 	if pop {
 		if len(is.queue) >= 4 {
