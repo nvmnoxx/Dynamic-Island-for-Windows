@@ -523,3 +523,6 @@ func (is *Island) pageDiscord(c *gfx.Canvas) {
 func (is *Island) credits(c *gfx.Canvas, y float32) {
 	c.Text(pageW/2, y+20, version.Name+" "+version.App+" · Created by "+version.Author, 11.5, gfx.Reg, .5, gray, 1)
 }
+
+// Blend: mieszanie kolorów dla kodu Windows (ramka okna ustawień).
+func Blend(a, b gfx.RGB, t float32) gfx.RGB { return blend(a, b, t) }

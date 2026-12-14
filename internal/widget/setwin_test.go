@@ -42,6 +42,10 @@ func TestSetWin(t *testing.T) {
 	is, p := mk()
 	sw := NewSetWin(is)
 	panelImage(sw, 1)
+	if sw.sec != secThemes {
+		t.Fatal("okno otwiera się na motywach")
+	}
+	tap(t, sw, &sw.ui, "swsec", secGeneral)
 
 	// przełącznik działa tak samo jak na wyspie
 	tap(t, sw, &sw.ui, "swrow", rowOf(t, sw, "Expand on hover")<<4)
@@ -81,13 +85,55 @@ func TestSetWin(t *testing.T) {
 		t.Fatal("cel", is.waterToday().Goal)
 	}
 
-	// strony: wyłączenie i przesunięcie
+	// strony: przycisk na kafelku chowa stronę, przeciągnięcie z dostępnych wstawia ją na wybrane miejsce
 	tap(t, sw, &sw.ui, "swsec", secPages)
-	first := is.Cfg.Tabs[0]
-	tap(t, sw, &sw.ui, "swrow", 0<<4|3)
-	tap(t, sw, &sw.ui, "swrow", 0<<4|2)
-	if is.Cfg.Tabs[1].ID != first.ID || is.Cfg.Tabs[1].On == first.On {
-		t.Fatal("strony", is.Cfg.Tabs)
+	if len(sw.tiles) != len(is.Cfg.Tabs) {
+		t.Fatal("kafelki", len(sw.tiles))
+	}
+	first := is.Cfg.Tabs[0].ID
+	for _, tl := range sw.tiles {
+		if tl.id == first {
+			sw.Mouse(tl.x+20, tl.y+20, true)
+		}
+	}
+	panelImage(sw, 1)
+	tap(t, sw, &sw.ui, "swtilebtn", first)
+	if is.tabOn(first) || is.visibleTabs()[0] == first {
+		t.Fatal("ukrycie strony przyciskiem", is.Cfg.Tabs)
+	}
+	var from tileRect
+	for _, tl := range sw.tiles {
+		if tl.id == pgClip {
+			from = tl
+		}
+	}
+	sw.Mouse(from.x+30, from.y+30, true)
+	sw.Down()
+	panelImage(sw, 1)
+	on := sw.onArea
+	tx, ty := tilePos(on.x, on.y, sw.cols, 1) // na drugie miejsce
+	sw.Mouse(tx+30, ty+30, true)
+	panelImage(sw, 1)
+	if !sw.tdrag.active || sw.tdrag.insertAt != 1 {
+		t.Fatal("przeciąganie", sw.tdrag)
+	}
+	sw.Up()
+	if v := is.visibleTabs(); !is.tabOn(pgClip) || v[1] != pgClip || sw.tdrag.id != -1 {
+		t.Fatal("upuszczenie", v)
+	}
+	// i z powrotem do dostępnych
+	panelImage(sw, 1)
+	for _, tl := range sw.tiles {
+		if tl.id == pgClip {
+			from = tl
+		}
+	}
+	sw.Mouse(from.x+30, from.y+30, true)
+	sw.Down()
+	sw.Mouse(sw.offArea.x+40, sw.offArea.y+40, true)
+	sw.Up()
+	if is.tabOn(pgClip) {
+		t.Fatal("ukrycie przeciągnięciem")
 	}
 
 	// pogoda: prognoza na dni, pole miasta i Enter
@@ -132,7 +178,8 @@ func TestSetWin(t *testing.T) {
 		t.Fatal("Esc")
 	}
 
-	tap(t, sw, &sw.ui, "swquit", 0)
+	tap(t, sw, &sw.ui, "swsec", secAbout)
+	tap(t, sw, &sw.ui, "swrow", rowOf(t, sw, "Quit Dynamic Island")<<4)
 	if logCount(p, "quit") != 1 {
 		t.Fatal("zamykanie", p.log)
 	}
@@ -159,7 +206,22 @@ func TestSetWinPages(t *testing.T) {
 		for sec := 0; sec <= secAbout; sec++ {
 			sw.sec = sec
 			panelImage(sw, 1)
-			if len(sw.rows) == 0 {
+			switch {
+			case sec == secThemes:
+				n := 0
+				for _, z := range sw.zones {
+					if z.id == "swtheme" {
+						n++
+					}
+				}
+				if n != len(builtinThemes)+1 {
+					t.Errorf("%s: motywy %d", lang, n)
+				}
+			case sec == secPages:
+				if len(sw.tiles) != len(is.Cfg.Tabs) {
+					t.Errorf("%s: kafelki %d", lang, len(sw.tiles))
+				}
+			case len(sw.rows) == 0:
 				t.Errorf("%s %d: pusto", lang, sec)
 			}
 			for _, r := range sw.rows {
@@ -214,8 +276,8 @@ func TestPanelsAccent(t *testing.T) {
 	for _, acc := range []string{"FF00FF", accentColors[0]} {
 		colored := 0
 		for k := 0; k <= secAbout+2; k++ {
-			if k == secLook && acc == "FF00FF" {
-				continue // próbki kolorów tła i akcentu są zawsze w swoich kolorach
+			if (k == secLook || k == secThemes) && acc == "FF00FF" {
+				continue // próbki kolorów i motywów są zawsze w swoich kolorach
 			}
 			is, _ := mk()
 			is.Cfg.Look.Accent = acc
@@ -240,6 +302,122 @@ func TestPanelsAccent(t *testing.T) {
 		if acc != "FF00FF" && colored == 0 {
 			t.Error("domyślny akcent bez kolorów")
 		}
+	}
+}
+
+// TestThemes: zapis bieżącego wyglądu z nazwą, zastosowanie, usunięcie, eksport i import.
+func TestThemes(t *testing.T) {
+	is, p := mk()
+	sw := NewSetWin(is)
+	tap(t, sw, &sw.ui, "swtheme", 3) // Nothing
+	if l := is.Cfg.Look; l.Font != gfx.FamNothing || l.Accent != "D71921" {
+		t.Fatal("gotowy motyw", l)
+	}
+	tap(t, sw, &sw.ui, "swtheme", themeSave)
+	if len(is.Cfg.Themes) != 1 || sw.focus != &sw.tname || sw.naming != 0 {
+		t.Fatal("zapis bieżącego", is.Cfg.Themes)
+	}
+	sw.Typed("Czerwony")
+	sw.Key(0x0D, false)
+	if is.Cfg.Themes[0].Name != "Czerwony" || sw.naming != -1 || !is.Cfg.Themes[0].sameLook(&is.Cfg.Look) {
+		t.Fatal("nazwa", is.Cfg.Themes)
+	}
+	tap(t, sw, &sw.ui, "swtheme", 0) // domyślny
+	if is.Cfg.Look.Font != gfx.FamSystem {
+		t.Fatal("domyślny")
+	}
+	tap(t, sw, &sw.ui, "swtheme", themeOwn)
+	if is.Cfg.Look.Font != gfx.FamNothing {
+		t.Fatal("własny motyw")
+	}
+	tap(t, sw, &sw.ui, "swexport", 0)
+	if logCount(p, "save:Dynamic Island themes.json") != 1 || !strings.Contains(string(p.saved), `"Czerwony"`) {
+		t.Fatal("eksport", p.log, string(p.saved))
+	}
+	tap(t, sw, &sw.ui, "swtheme", themeOwn) // najechanie pokazuje usuwanie
+	tap(t, sw, &sw.ui, "swthemedel", 0)
+	if len(is.Cfg.Themes) != 0 {
+		t.Fatal("usunięcie")
+	}
+	tap(t, sw, &sw.ui, "swimport", 0)
+	is.FileOpened(p.saved, nil)
+	if len(is.Cfg.Themes) != 1 || is.Cfg.Themes[0].Name != "Czerwony" || is.themeMsg == "" {
+		t.Fatal("import", is.Cfg.Themes)
+	}
+	is.FileOpened(p.saved, nil)
+	if len(is.Cfg.Themes) != 1 {
+		t.Fatal("ten sam motyw drugi raz")
+	}
+	// zły plik i podejrzane wartości
+	if n, err := is.importThemes([]byte(`{"motywy":[{"nazwa":"x","tlo":"zzz","akcent":"FFFFFF"}]}`)); n != 0 || err == nil {
+		t.Fatal("zły kolor", n, err)
+	}
+	if n, _ := is.importThemes([]byte(`[{"nazwa":"  Bardzo długa nazwa motywu, która się nie zmieści","tlo":"101010","akcent":"00FF00","czcionka":9}]`)); n != 0 {
+		t.Fatal("zła czcionka")
+	}
+	if n, _ := is.importThemes([]byte(`{"nazwa":"Czerwony","tlo":"101010","akcent":"00FF00"}`)); n != 1 || is.Cfg.Themes[1].Name != "Czerwony 2" {
+		t.Fatal("ta sama nazwa, inny wygląd", is.Cfg.Themes)
+	}
+	// wyszukiwarka znajduje motywy po nazwie
+	sw.Key('F', true)
+	sw.Typed("lime")
+	panelImage(sw, 1)
+	if len(sw.rows) != 1 || sw.rows[0].title != "Lime Night" {
+		t.Fatal("szukanie motywu", len(sw.rows))
+	}
+}
+
+// TestKeyRecord: nagrywanie skrótu w oknie ustawień.
+func TestKeyRecord(t *testing.T) {
+	is, _ := mk()
+	sw := NewSetWin(is)
+	sw.sec = secKeys
+	panelImage(sw, 1)
+	tap(t, sw, &sw.ui, "swrow", rowOf(t, sw, "Do not disturb")<<4)
+	if !sw.Recording() || !is.KeyRec {
+		t.Fatal("nagrywanie")
+	}
+	sw.RecordKey(0x11, ModCtrl) // sam Ctrl: czekamy dalej
+	sw.RecordKey('Q', 0)        // sama litera: nie wolno
+	if !sw.Recording() || sw.recMsg == "" {
+		t.Fatal("sama litera")
+	}
+	sw.RecordKey('Q', ModCtrl|ModAlt)
+	if sw.Recording() || is.KeyRec || is.Cfg.Keys.Hot[HkMute] != (Hotkey{ModCtrl | ModAlt, 'Q'}) {
+		t.Fatal("zapis skrótu", is.Cfg.Keys.Hot)
+	}
+	// ta sama kombinacja przy innej czynności przechodzi na nią
+	panelImage(sw, 1)
+	tap(t, sw, &sw.ui, "swrow", rowOf(t, sw, "Open settings")<<4)
+	sw.RecordKey('Q', ModCtrl|ModAlt)
+	if is.Cfg.Keys.Hot[HkMute].VK != 0 || is.Cfg.Keys.Hot[HkSettings].VK != 'Q' {
+		t.Fatal("przeniesienie", is.Cfg.Keys.Hot)
+	}
+	// Backspace usuwa, zamknięcie okna kończy nagrywanie
+	panelImage(sw, 1)
+	tap(t, sw, &sw.ui, "swrow", rowOf(t, sw, "Open settings")<<4)
+	sw.RecordKey(0x08, 0)
+	if is.Cfg.Keys.Hot[HkSettings].VK != 0 {
+		t.Fatal("usunięcie")
+	}
+	panelImage(sw, 1)
+	tap(t, sw, &sw.ui, "swrow", rowOf(t, sw, "Open settings")<<4)
+	sw.Closed()
+	if is.KeyRec || sw.Recording() {
+		t.Fatal("zamknięcie okna")
+	}
+	// modyfikator kółka
+	tap(t, sw, &sw.ui, "swrow", rowOf(t, sw, "Switch pages")<<4|1)
+	if is.Cfg.Keys.PageMod != ModAlt {
+		t.Fatal("Alt + kółko")
+	}
+	// zamknięcie krzyżykiem, chwytanie okna za pasek
+	if !sw.Caption(300, 20) || sw.Caption(300, 200) {
+		t.Fatal("pasek tytułu")
+	}
+	tap(t, sw, &sw.ui, "swclose", 0)
+	if !sw.Done() {
+		t.Fatal("zamykanie")
 	}
 }
 

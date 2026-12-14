@@ -43,7 +43,9 @@ type pwin struct {
 	wheel   int
 	track   bool
 	drawn   time.Time
-	caption uint32 // kolor paska tytułu ustawiony ostatnio (+1, 0 = jeszcze nie)
+	caption uint32           // kolor paska tytułu ustawiony ostatnio (+1, 0 = jeszcze nie)
+	frame   widget.Frameless // okno z własnym paskiem tytułu (ustawienia); nil: zwykły pasek Windows
+	sizeSt  uintptr          // styl do liczenia rozmiaru okna z treści
 }
 
 // Window otwiera okno ustawień albo powitania; gdy już jest otwarte, wyciąga je na wierzch.
@@ -93,8 +95,13 @@ func (a *app) openWin(name string, p widget.Panel) {
 	if minW == 0 {
 		style = 0x00C00000 | 0x00080000 | 0x00020000 // pasek tytułu, menu okna, minimalizacja: stały rozmiar
 	}
+	frame, _ := p.(widget.Frameless)
+	sizeSt := style
+	if frame != nil {
+		sizeSt = 0x00040000 // własny pasek tytułu: treść zaczyna się przy górnej krawędzi, zostają tylko ramki
+	}
 	sc := max(a.scale, 1)
-	ww, wh := a.outer(style, uint32(sc*96), w*sc, h*sc)
+	ww, wh := a.outer(sizeSt, uint32(sc*96), w*sc, h*sc)
 	// na środku obszaru roboczego ekranu z wyspą, ale nie większe od niego
 	ww, wh = min(ww, a.wrc.R-a.wrc.L), min(wh, a.wrc.B-a.wrc.T)
 	x, y := a.wrc.L+(a.wrc.R-a.wrc.L-ww)/2, a.wrc.T+(a.wrc.B-a.wrc.T-wh)/2
@@ -106,13 +113,19 @@ func (a *app) openWin(name string, p widget.Panel) {
 		winapi.Logf("window %s: %v", name, e)
 		return
 	}
-	pw := &pwin{name: name, hwnd: hwnd, p: p, scale: sc, style: style}
+	pw := &pwin{name: name, hwnd: hwnd, p: p, scale: sc, style: style, frame: frame, sizeSt: sizeSt}
 	if d, _, _ := pGetDpiForWindow.Call(hwnd); d >= 48 && d <= 960 {
 		pw.scale = float32(d) / 96
 	}
 	a.wins = append(a.wins, pw)
 	a.is.Cfg.Look.Apply()
 	pw.titleBar()
+	if frame != nil {
+		round := int32(2) // DWMWCP_ROUND: zaokrąglone rogi jak w Windows 11
+		pDwmSetAttr.Call(hwnd, 33, uintptr(unsafe.Pointer(&round)), 4)
+		// przelicz ramkę od nowa (WM_NCCALCSIZE), teraz już z wiedzą, że pasek tytułu rysujemy sami
+		winapi.PSetWindowPos.Call(hwnd, 0, 0, 0, 0, 0, 0x1|0x2|0x4|0x20)
+	}
 	winapi.PShowWindow.Call(hwnd, 5) // SW_SHOW
 	winapi.PSetForeground.Call(hwnd)
 	winapi.Logf("window: %s", name)
@@ -143,6 +156,19 @@ func (w *pwin) titleBar() {
 	pDwmSetAttr.Call(w.hwnd, 20, uintptr(unsafe.Pointer(&dark)), 4) // DWMWA_USE_IMMERSIVE_DARK_MODE
 	pDwmSetAttr.Call(w.hwnd, 35, uintptr(unsafe.Pointer(&col)), 4)  // DWMWA_CAPTION_COLOR
 	pDwmSetAttr.Call(w.hwnd, 36, uintptr(unsafe.Pointer(&txt)), 4)  // DWMWA_TEXT_COLOR
+	if w.frame != nil {                                             // cienka ramka okna w kolorze tła, lekko jaśniejsza
+		b := widget.Blend(bg, widget.White, .12)
+		bc := uint32(b.R) | uint32(b.G)<<8 | uint32(b.B)<<16
+		pDwmSetAttr.Call(w.hwnd, 34, uintptr(unsafe.Pointer(&bc)), 4) // DWMWA_BORDER_COLOR
+	}
+}
+
+// frameY: grubość górnej ramki okna (zmaksymalizowane okno wystaje o nią poza ekran).
+func (w *pwin) frameY() int32 {
+	dpi := uintptr(w.scale*96 + .5)
+	f, _, _ := winapi.PSysMetricsDpi.Call(33, dpi) // SM_CYSIZEFRAME
+	p, _, _ := winapi.PSysMetricsDpi.Call(92, dpi) // SM_CXPADDEDBORDER
+	return int32(f + p)
 }
 
 // osPtr: wskaźnik na pamięć systemu przekazany w lParam (MINMAXINFO, RECT).
@@ -227,9 +253,37 @@ func (a *app) winProc(h, msg, wp, lp uintptr) uintptr {
 	case 0x05: // WM_SIZE
 		pInvalidateRect.Call(h, 0, 0)
 		return 0
+	case 0x83: // WM_NCCALCSIZE: okno z własnym paskiem tytułu zajmuje treścią także miejsce paska Windows
+		if w.frame != nil && wp != 0 {
+			r := (*winapi.Rect)(osPtr(lp))
+			top := r.T
+			winapi.PDefWindowProc.Call(h, msg, wp, lp) // boki i dół: zwykłe (niewidoczne) ramki do zmiany rozmiaru
+			r.T = top
+			if z, _, _ := winapi.PIsZoomed.Call(h); z != 0 {
+				r.T += w.frameY()
+			}
+			return 0
+		}
+	case 0x84: // WM_NCHITTEST: górna krawędź zmienia rozmiar, pasek tytułu przesuwa okno
+		if w.frame != nil {
+			r, _, _ := winapi.PDefWindowProc.Call(h, msg, wp, lp)
+			if r != 1 { // nie HTCLIENT: ramki boczne i dolna
+				return r
+			}
+			pt := winapi.Point{X: int32(int16(lp)), Y: int32(int16(lp >> 16))}
+			winapi.PScreenToClient.Call(h, uintptr(unsafe.Pointer(&pt)))
+			z, _, _ := winapi.PIsZoomed.Call(h)
+			if pt.Y < int32(5*w.scale) && z == 0 {
+				return 12 // HTTOP
+			}
+			if w.frame.Caption(float32(pt.X)/w.scale, float32(pt.Y)/w.scale) {
+				return 2 // HTCAPTION
+			}
+			return 1
+		}
 	case 0x24: // WM_GETMINMAXINFO: najmniejszy rozmiar okna
 		if _, _, mw, mh := w.p.Size(); mw > 0 {
-			x, y := a.outer(w.style, uint32(w.scale*96), mw*w.scale, mh*w.scale)
+			x, y := a.outer(w.sizeSt, uint32(w.scale*96), mw*w.scale, mh*w.scale)
 			mm := (*[10]int32)(osPtr(lp))
 			mm[6], mm[7] = x, y
 		}
@@ -324,6 +378,9 @@ func (a *app) winProc(h, msg, wp, lp uintptr) uintptr {
 		pDestroyWindow.Call(h)
 		return 0
 	case 0x02: // WM_DESTROY: tylko to okno, program działa dalej
+		if c, ok := w.p.(widget.Closer); ok {
+			c.Closed()
+		}
 		for i, x := range a.wins {
 			if x == w {
 				a.wins = append(a.wins[:i:i], a.wins[i+1:]...)

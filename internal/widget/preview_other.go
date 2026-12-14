@@ -31,6 +31,7 @@ type nop struct {
 	clipHide  bool            // schowek oznaczony jako tajny (np. z menedżera haseł)
 	calURL    string          // ostatni adres kalendarza, o który pytano
 	shelfGone map[string]bool // pliki, których „nie ma już na dysku”
+	saved     []byte          // ostatnio „zapisany” plik (eksport motywów)
 }
 
 func (n *nop) Media(c string, a int64)     { n.log = append(n.log, "media:"+c) }
@@ -70,6 +71,8 @@ func (n *nop) InstallUpdate(r *update.Release, user bool) { n.log = append(n.log
 func (n *nop) Restart()                                   { n.log = append(n.log, "restart") }
 func (n *nop) Window(name string)                         { n.log = append(n.log, "win:"+name) }
 func (n *nop) Quit()                                      { n.log = append(n.log, "quit") }
+func (n *nop) SaveFile(name string, b []byte)             { n.log = append(n.log, "save:"+name); n.saved = b }
+func (n *nop) OpenFile()                                  { n.log = append(n.log, "open") }
 
 func previewFonts() {
 	gfx.Fonts = &gfx.FontSet{Cache: map[gfx.GlyphKey]*gfx.Sprite{}, Picked: map[rune]*gfx.TTF{}}
@@ -731,9 +734,35 @@ func Preview() {
 		"sd_setthemed": sec(secGeneral, func(is *Island, sw *setWin) { is.Cfg.Look.Accent = "BF5AF2"; is.Cfg.Look.Bg = "2B1B3D" }),
 		"se_setnone":   sec(secGeneral, func(is *Island, sw *setWin) { sw.q.insert("qqqq") }),
 		"sf_sethover":  sec(secGeneral, func(is *Island, sw *setWin) { sw.Mouse(swSide+80, 290, true) }),
-		"w1_welcome":   func(is *Island) Panel { is.prevVer = "1.3"; return NewWelcome(is) },
-		"w2_welcome":   func(is *Island) Panel { w := NewWelcome(is); w.page = 1; return w },
-		"w3_welcome":   func(is *Island) Panel { is.prevVer = ""; return NewWelcome(is) },
+		"s0_setthemes": sec(secThemes, func(is *Island, sw *setWin) {
+			is.Cfg.Themes = []theme{{"Perfect", "000000", "F2F2F2", 1, false}}
+			is.applyTheme(builtinThemes[2])
+		}),
+		"sg_setkeys": sec(secKeys, func(is *Island, sw *setWin) {
+			is.Cfg.Keys.Hot[HkToggle] = Hotkey{ModCtrl | ModAlt, 'I'}
+			is.Cfg.Keys.Hot[HkMute] = Hotkey{ModWin | ModShift, 'D'}
+			is.HotBusy[HkMute] = true
+			sw.keyAct(HkPlay, 0)
+		}),
+		"sh_setdrag": sec(secPages, func(is *Island, sw *setWin) {
+			panelImage(sw, 1)
+			for _, t := range sw.tiles {
+				if t.id == pgCal {
+					sw.Mouse(t.x+30, t.y+30, true)
+					sw.Down()
+					sw.Mouse(t.x+40, t.y-200, true)
+					sw.Mouse(sw.onArea.x+tileW*1.6, sw.onArea.y+40, true)
+				}
+			}
+		}),
+		"si_setname": sec(secThemes, func(is *Island, sw *setWin) {
+			panelImage(sw, 1)
+			sw.click(zone{id: "swtheme", arg: themeSave})
+		}),
+		"sj_setthemeslight": sec(secThemes, func(is *Island, sw *setWin) { is.applyTheme(builtinThemes[4]) }),
+		"w1_welcome":        func(is *Island) Panel { is.prevVer = "1.3"; return NewWelcome(is) },
+		"w2_welcome":        func(is *Island) Panel { w := NewWelcome(is); w.page = 1; return w },
+		"w3_welcome":        func(is *Island) Panel { is.prevVer = ""; return NewWelcome(is) },
 	}
 	for n, f := range wins {
 		is := mk(func(*Island) {})

@@ -46,6 +46,12 @@ var (
 	oleaut32 = dll("oleaut32.dll")
 	Uxtheme  = dll("uxtheme.dll")
 	crypt32  = dll("crypt32.dll")
+	comdlg32 = dll("comdlg32.dll")
+
+	PGetOpenFileName = comdlg32.NewProc("GetOpenFileNameW")
+	PGetSaveFileName = comdlg32.NewProc("GetSaveFileNameW")
+	PScreenToClient  = User32.NewProc("ScreenToClient")
+	PSysMetricsDpi   = User32.NewProc("GetSystemMetricsForDpi")
 
 	PRegisterClassEx   = User32.NewProc("RegisterClassExW")
 	PCreateWindowEx    = User32.NewProc("CreateWindowExW")

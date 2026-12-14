@@ -75,14 +75,16 @@ type platform interface {
 	Volume(seq int, delta, abs float32) // zmiana o delta albo ustawienie abs (gdy delta == 0); seq numeruje polecenia
 	Focus(on bool)                      // klawiatura dla wyspy / z powrotem dla poprzedniego okna
 	Clipboard() string
-	ClipSeq() uint32              // numer zmiany schowka; rośnie przy każdym skopiowaniu
-	ClipText() (string, bool)     // tekst ze schowka; false = brak tekstu albo aplikacja prosi o pominięcie (np. menedżer haseł)
-	SetClip(text string)          // wkłada tekst do schowka
-	Calendar(url string)          // pobiera kalendarz ICS w tle; wynik wraca przez CalendarResult
-	ShelfOpen(path string)        // otwiera plik z półki
-	ShelfReveal(path string)      // pokazuje plik w Eksploratorze
-	ShelfCopy(path string)        // wkłada plik do schowka (Ctrl+V wkleja go w folderze, mailu, komunikatorze)
-	ShelfExists(path string) bool // czy plik jeszcze jest na dysku
+	ClipSeq() uint32                   // numer zmiany schowka; rośnie przy każdym skopiowaniu
+	ClipText() (string, bool)          // tekst ze schowka; false = brak tekstu albo aplikacja prosi o pominięcie (np. menedżer haseł)
+	SetClip(text string)               // wkłada tekst do schowka
+	Calendar(url string)               // pobiera kalendarz ICS w tle; wynik wraca przez CalendarResult
+	ShelfOpen(path string)             // otwiera plik z półki
+	ShelfReveal(path string)           // pokazuje plik w Eksploratorze
+	ShelfCopy(path string)             // wkłada plik do schowka (Ctrl+V wkleja go w folderze, mailu, komunikatorze)
+	ShelfExists(path string) bool      // czy plik jeszcze jest na dysku
+	SaveFile(name string, data []byte) // okno „Zapisz jako”; wynik przez FileSaved
+	OpenFile()                         // okno „Otwórz” (plik z motywami); wynik przez FileOpened
 	ReplyStart(n *Notif)
 	ReplySend(n *Notif, text string)
 	ReplyCancel(n *Notif)
@@ -151,6 +153,8 @@ type config struct {
 	PageMode  int          `json:"tryb_stron"` // pageActive albo pageStatic: co otworzyć po rozwinięciu
 	Mini      bool         `json:"mini"`       // malutka wyspa, rozwijana tylko kliknięciem ze skrótem
 	Keys      keys         `json:"skroty"`
+	Themes    []theme      `json:"motywy"`                // własne motywy
+	NoDcMedia bool         `json:"bez_obrazkow_discorda"` // nie pobieraj obrazków, GIF-ów i emotek z Discorda
 
 	NoUpdCheck bool   `json:"bez_sprawdzania_aktualizacji"`
 	AutoUpdate bool   `json:"aktualizuj_sam"`
@@ -257,6 +261,7 @@ type Island struct {
 	HotBusy     [HkN]bool // tego skrótu nie udało się zarejestrować (zajęty przez inny program)
 	miniNudge   int64     // kiedy kliknięto mini wyspę bez skrótu
 	KeyRec      bool      // okno ustawień nagrywa nowy skrót: globalne skróty są na ten czas wyłączone
+	themeMsg    string    // wynik importu albo eksportu motywów (w oknie ustawień)
 	bannerUntil int64
 	rep         *reply
 	dnotes      []*DiscordNote // zgłoszenia od samego Discorda
