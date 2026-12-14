@@ -14,12 +14,9 @@ type feature struct {
 
 // whatsNew: nowości na ekranie powitalnym; przy każdej wersji do uzupełnienia.
 var whatsNew = []feature{
-	{"drop", "Water reminders", "Count glasses and get a gentle reminder", gfx.RGB{R: 48, G: 176, B: 199}},
-	{"todo", "To-Do list", "Today's tasks right on the island", gfx.RGB{R: 255, G: 159, B: 10}},
-	{"cloud", "Weather", "Now, the next hours and the next 7 days", gfx.RGB{R: 90, G: 200, B: 250}},
-	{"bolt", "Charger notice", "A short message when you plug in", gfx.RGB{R: 48, G: 209, B: 88}},
-	{"pages", "Page navigation your way", "Icons, dots or none; Ctrl + scroll wheel always works", gfx.RGB{R: 191, G: 90, B: 242}},
-	{"window", "Settings window", "Every option in one place, with search", gfx.RGB{R: 142, G: 142, B: 147}},
+	{"clip", "Clipboard", "The last copied texts, off until you turn it on", gfx.RGB{R: 191, G: 90, B: 242}},
+	{"calendar", "Calendar", "Next events from your calendar link, with a reminder", gfx.RGB{R: 255, G: 69, B: 58}},
+	{"tray", "Files", "Drop files on the island and take them from there", gfx.RGB{R: 255, G: 159, B: 10}},
 }
 
 // tips: druga strona powitania.

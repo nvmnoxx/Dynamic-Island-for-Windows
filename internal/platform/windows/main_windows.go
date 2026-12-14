@@ -567,6 +567,9 @@ func (a *app) wndProc(h, msg, wp, lp uintptr) uintptr {
 			a.is.Typed(string(rune(u)))
 		}
 		return 0
+	case wmDropFiles:
+		a.onDrop(wp)
+		return 0
 	case 0x16: // WM_ENDSESSION
 		a.saveNow()
 		return 0
@@ -747,6 +750,7 @@ func Run() {
 		winapi.Logf("window: %v", e)
 		return
 	}
+	a.acceptDrops()
 	a.dc, _, _ = winapi.PCreateCompatibleDC.Call(0)
 	t, _, _ := winapi.PRegisterWinMsg.Call(uintptr(unsafe.Pointer(winapi.U16("TaskbarCreated"))))
 	a.tbMsg = uint32(t)

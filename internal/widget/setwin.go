@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"wyspa/internal/calendar"
 	"wyspa/internal/gfx"
 	"wyspa/internal/version"
 )
@@ -137,6 +138,7 @@ type setWin struct {
 	sec    int
 	q      editor // wyszukiwarka
 	city   editor
+	cal    editor  // pole na link ICS kalendarza
 	focus  *editor // pole, do którego trafia pisanie
 	scroll float32
 	maxScr float32
@@ -147,7 +149,9 @@ type setWin struct {
 
 func NewSetWin(is *Island) *setWin {
 	is.autoOn = is.p.Autostart(false, false)
-	return &setWin{is: is, q: editor{kind: "search"}, city: editor{kind: "city"}}
+	sec := is.swOpen // kategoria, którą ktoś prosił otworzyć (np. przycisk na stronie kalendarza)
+	is.swOpen = 0
+	return &setWin{is: is, sec: sec, q: editor{kind: "search"}, city: editor{kind: "city"}, cal: editor{kind: "cal"}}
 }
 
 func (sw *setWin) Size() (w, h, minW, minH float32) { return swW, swH, swMinW, swMinH }
@@ -162,6 +166,9 @@ const (
 	secNotif
 	secWater
 	secWeather
+	secClipboard
+	secCalendar
+	secShelf
 	secDiscord
 	secUpdates
 	secAbout // pod kartą programu na górze paska, nie na liście
@@ -324,6 +331,52 @@ func (sw *setWin) sections() []ssec {
 			act: func(int) { is.Click("wxpick", i); sw.city.txt, sw.city.cur = nil, 0 }})
 	}
 	out[secWeather] = ssec{name: Tr("Weather"), icon: "cloud", col: gfx.RGB{R: 90, G: 200, B: 250}, groups: []sgroup{find}}
+
+	// schowek
+	out[secClipboard] = ssec{name: Tr("Clipboard"), icon: "clip", col: gfx.RGB{R: 191, G: 90, B: 242}, groups: []sgroup{
+		{rows: []srow{
+			tog(Tr("Remember copied texts"), Tr("The last 20 texts, shown in the Clipboard tab"), cfg.ClipOn, func(int) { is.setClipOn(!is.Cfg.ClipOn) }),
+			{kind: rButton, title: Tr("Copied texts"), desc: Tr("Forget everything remembered so far"), val: Tr("Clear all"), dim: len(is.clips) == 0, act: click("clipclear", 0)},
+		}, note: Tr("Kept in memory only and never saved to disk. Passwords from password managers are skipped, but turn this off when you copy secrets from other apps.")},
+	}}
+
+	// kalendarz
+	cc := &cfg.Cal
+	host := Tr("Not set")
+	if h := calendar.Host(cc.URL); h != "" {
+		host = h
+	}
+	status := Tr("Not loaded yet")
+	switch {
+	case is.calBusy:
+		status = Tr("Loading…")
+	case is.calErr:
+		status = Tr("Couldn't load the calendar")
+	case is.calAt > 0:
+		status = fmt.Sprintf(Tr("%d events in the next 7 days, updated %s"), len(is.calUpcoming()), time.UnixMilli(is.calAt).In(is.t.Location()).Format("15:04"))
+	}
+	calRows := []srow{
+		tog(Tr("Show calendar"), Tr("The next events and a reminder 10 minutes before"), cc.On, func(int) { is.setCalOn(!is.Cfg.Cal.On) }),
+		{kind: rInfo, title: Tr("Link"), val: host},
+		{kind: rField, val: Tr("Paste the ICS link and press Enter"), ed: &sw.cal, act: func(int) { sw.focus = &sw.cal }},
+	}
+	if is.calMsg != "" {
+		calRows = append(calRows, srow{kind: rInfo, title: Tr(is.calMsg)})
+	}
+	calRows = append(calRows,
+		srow{kind: rInfo, title: Tr("Status"), val: status},
+		srow{kind: rButton, title: Tr("Refresh"), desc: Tr("Fetch the calendar again now"), val: Tr("Refresh"), dim: !is.calOn(), act: click("calrefresh", 0)})
+	out[secCalendar] = ssec{name: Tr("Calendar"), icon: "calendar", col: gfx.RGB{R: 255, G: 69, B: 58}, groups: []sgroup{
+		{rows: calRows, note: Tr("Use the private ICS link of your calendar. In Google Calendar: Settings, Integrate calendar, Secret address in iCal format. The program only reads it. The link is saved in your settings file, so keep it private.")},
+	}}
+
+	// półka na pliki
+	out[secShelf] = ssec{name: Tr("Files"), icon: "tray", col: gfx.RGB{R: 255, G: 159, B: 10}, groups: []sgroup{
+		{rows: []srow{
+			tog(Tr("Accept dropped files"), Tr("Drop files on the island to keep them on the shelf"), !cfg.ShelfOff, func(int) { is.Cfg.ShelfOff = !is.Cfg.ShelfOff; is.p.Save() }),
+			{kind: rButton, title: Tr("Files on the shelf"), desc: fmt.Sprintf(Tr("%d files"), len(cfg.Shelf)), val: Tr("Clear all"), dim: len(cfg.Shelf) == 0, act: click("shelfclear", 0)},
+		}, note: Tr("Files stay where they are. The shelf remembers only their location, and files that disappear from the disk are removed from the list.")},
+	}}
 
 	// Discord
 	st, set := Tr("Not set up"), Tr("Set up")
@@ -912,6 +965,12 @@ func (sw *setWin) Key(vk int, ctrl bool) bool {
 	case 0x0D: // Enter
 		if e == &sw.city {
 			sw.is.findCity(sw.city.String())
+		}
+		if e == &sw.cal {
+			sw.is.setCalURL(sw.cal.String())
+			if sw.is.calMsg == "" {
+				sw.cal = editor{kind: "cal"}
+			}
 		}
 	case 0x1B:
 		if len(e.txt) > 0 {

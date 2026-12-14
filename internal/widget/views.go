@@ -385,6 +385,12 @@ func (is *Island) pageH(p int) float32 {
 		return 172
 	case pgTodo:
 		return is.todoPageH()
+	case pgClip:
+		return is.clipPageH()
+	case pgCal:
+		return is.calPageH()
+	case pgShelf:
+		return is.shelfPageH()
 	case pgWater:
 		return is.waterPageH()
 	case pgWeather:
@@ -450,7 +456,7 @@ func (is *Island) pageTop(p int) float32 {
 		return 18
 	case PgSettings:
 		return 14 // zakładki ustawień
-	case pgTodo:
+	case pgTodo, pgClip, pgCal, pgShelf:
 		return 16
 	case pgWeather:
 		return 14
@@ -492,6 +498,12 @@ func (is *Island) pageWidth(p int) float32 {
 	switch {
 	case p == PgMedia && is.lyricsShown():
 		return pageW + lyrW
+	case p == pgShelf:
+		return shelfW
+	case p == pgCal:
+		return calW
+	case p == pgClip:
+		return clipW
 	case p == pgTodo:
 		return todoW
 	case p == pgWater:
@@ -607,6 +619,12 @@ func (is *Island) drawBody(c *gfx.Canvas, q int, off float32, px, py int) {
 		is.pageSettings(c)
 	case pgTodo:
 		is.pageTodo(c)
+	case pgClip:
+		is.pageClip(c)
+	case pgCal:
+		is.pageCalendar(c)
+	case pgShelf:
+		is.pageShelf(c)
 	case pgWater:
 		is.pageWater(c)
 	case pgWeather:
@@ -1334,6 +1352,8 @@ func (is *Island) drawBanner(c *gfx.Canvas, n *Notif) {
 	}
 	switch {
 	case bs != nil:
+	case n.Kind == "cal":
+		bs = []b{{Tr("Open"), "bopen", 0}, {Tr("Close"), "bclose", 0}}
 	case n.Kind == "water":
 		bs = []b{{Tr("Drink"), "wdrink", 1}, {Tr("In 15 min"), "wsnooze", 0}}
 	case n.Update != "":

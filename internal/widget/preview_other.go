@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"wyspa/internal/calendar"
 	"wyspa/internal/gfx"
 	"wyspa/internal/lyrics"
 	"wyspa/internal/update"
@@ -23,7 +24,14 @@ import (
 	"wyspa/internal/weather"
 )
 
-type nop struct{ log []string }
+type nop struct {
+	log       []string
+	clipN     uint32          // numer zmiany schowka
+	clipS     string          // tekst w schowku
+	clipHide  bool            // schowek oznaczony jako tajny (np. z menedżera haseł)
+	calURL    string          // ostatni adres kalendarza, o który pytano
+	shelfGone map[string]bool // pliki, których „nie ma już na dysku”
+}
 
 func (n *nop) Media(c string, a int64)     { n.log = append(n.log, "media:"+c) }
 func (n *nop) OpenApp(s string)            { n.log = append(n.log, "app:"+s) }
@@ -41,6 +49,14 @@ func (n *nop) Focus(on bool) {
 	n.log = append(n.log, map[bool]string{true: "focus", false: "blur"}[on])
 }
 func (n *nop) Clipboard() string                          { return "wklejone\nżółć" }
+func (n *nop) ClipSeq() uint32                            { return n.clipN }
+func (n *nop) ClipText() (string, bool)                   { return n.clipS, n.clipS != "" && !n.clipHide }
+func (n *nop) SetClip(s string)                           { n.clipS, n.clipN = s, n.clipN+1; n.log = append(n.log, "clip:set") }
+func (n *nop) Calendar(u string)                          { n.calURL = u; n.log = append(n.log, "cal:fetch") }
+func (n *nop) ShelfOpen(p string)                         { n.log = append(n.log, "shelf:open:"+p) }
+func (n *nop) ShelfReveal(p string)                       { n.log = append(n.log, "shelf:reveal:"+p) }
+func (n *nop) ShelfCopy(p string)                         { n.log = append(n.log, "shelf:copy:"+p) }
+func (n *nop) ShelfExists(p string) bool                  { return !n.shelfGone[p] }
 func (n *nop) ReplyStart(x *Notif)                        { n.log = append(n.log, "rstart") }
 func (n *nop) ReplySend(x *Notif, t string)               { n.log = append(n.log, "rsend:"+t) }
 func (n *nop) ReplyCancel(x *Notif)                       { n.log = append(n.log, "rcancel") }
@@ -275,6 +291,30 @@ func Preview() {
 			is.Typed("Call the dentist")
 		},
 		"1n_todoempty": func(is *Island) { page(is, pgTodo) },
+		"1s_clipoff":   func(is *Island) { page(is, pgClip) },
+		"1u_caloff":    func(is *Island) { page(is, pgCal) },
+		"1x_shelf": func(is *Island) {
+			is.Cfg.Shelf = sampleShelf()
+			is.setTabOn(pgShelf, true)
+			page(is, pgShelf)
+		},
+		"1y_shelfempty": func(is *Island) { page(is, pgShelf) },
+		"1v_cal": func(is *Island) {
+			is.Cfg.Cal = calendar.Cfg{URL: "https://calendar.example.com/ical/basic.ics", On: true}
+			is.setTabOn(pgCal, true)
+			is.cal, is.calAt, is.calAsked = sampleEvents(is.Now), is.Now, is.Now
+			page(is, pgCal)
+		},
+		"1w_calerr": func(is *Island) {
+			is.Cfg.Cal = calendar.Cfg{URL: "https://calendar.example.com/ical/basic.ics", On: true}
+			is.calErr, is.calAsked = true, is.Now
+			page(is, pgCal)
+		},
+		"1t_clip": func(is *Island) {
+			is.setClipOn(true)
+			is.clips = sampleClips(is.Now)
+			page(is, pgClip)
+		},
 		"1o_water": func(is *Island) {
 			sampleWater(is)
 			page(is, pgWater)
@@ -815,4 +855,43 @@ func panelImage(p Panel, s float32) *image.RGBA {
 		m.Pix[i], m.Pix[i+1], m.Pix[i+2], m.Pix[i+3] = c.Pix[i+2], c.Pix[i+1], c.Pix[i], 255
 	}
 	return m
+}
+
+func sampleClips(now int64) []clipEntry {
+	return []clipEntry{
+		{"https://example.com/docs/getting-started?ref=newsletter", now - 20000},
+		{"Meeting notes\nAction items for Friday", now - 4*60000},
+		{"Ola Kowalska <ola@example.com>", now - 17*60000},
+		{"SELECT name, total FROM orders WHERE total > 100 ORDER BY total DESC;", now - 50*60000},
+		{"+48 600 000 000", now - 3*3600000},
+		{"Thanks, see you tomorrow!", now - 5*3600000},
+		{"npm run build", now - 9*3600000},
+	}
+}
+
+func sampleEvents(now int64) []calendar.Event {
+	at := time.UnixMilli(now)
+	ev := func(title, where string, from, to time.Duration) calendar.Event {
+		return calendar.Event{Title: title, Location: where, Start: at.Add(from), End: at.Add(to)}
+	}
+	return []calendar.Event{
+		ev("Design review", "Room 4, second floor", 18*time.Minute, 63*time.Minute),
+		ev("Lunch with Kuba", "Cafe Nova", 2*time.Hour, 3*time.Hour),
+		ev("Sprint planning", "", 4*time.Hour, 5*time.Hour+30*time.Minute),
+		ev("Dentist", "Main Street 12", 21*time.Hour, 22*time.Hour),
+		ev("Team standup", "", 25*time.Hour, 25*time.Hour+15*time.Minute),
+		{Title: "Ola's birthday", Start: at.Add(30 * time.Hour), End: at.Add(54 * time.Hour), AllDay: true},
+		ev("Quarterly report", "", 50*time.Hour, 51*time.Hour),
+	}
+}
+
+func sampleShelf() []shelfItem {
+	return []shelfItem{
+		{`C:\Users\tester\Desktop\Quarterly report.pdf`},
+		{`C:\Users\tester\Pictures\holiday-2026\beach.jpg`},
+		{`C:\Users\tester\Downloads\invoice-1042.docx`},
+		{`C:\Users\tester\Documents\notes.txt`},
+		{`D:\Projects\design\mockup-final.png`},
+		{`C:\Users\tester\Music\playlist.m3u`},
+	}
 }

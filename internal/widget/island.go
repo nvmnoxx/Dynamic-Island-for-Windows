@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"wyspa/internal/calendar"
 	"wyspa/internal/gfx"
 	"wyspa/internal/lyrics"
 	"wyspa/internal/textutil"
@@ -73,6 +74,14 @@ type platform interface {
 	Volume(seq int, delta, abs float32) // zmiana o delta albo ustawienie abs (gdy delta == 0); seq numeruje polecenia
 	Focus(on bool)                      // klawiatura dla wyspy / z powrotem dla poprzedniego okna
 	Clipboard() string
+	ClipSeq() uint32              // numer zmiany schowka; rośnie przy każdym skopiowaniu
+	ClipText() (string, bool)     // tekst ze schowka; false = brak tekstu albo aplikacja prosi o pominięcie (np. menedżer haseł)
+	SetClip(text string)          // wkłada tekst do schowka
+	Calendar(url string)          // pobiera kalendarz ICS w tle; wynik wraca przez CalendarResult
+	ShelfOpen(path string)        // otwiera plik z półki
+	ShelfReveal(path string)      // pokazuje plik w Eksploratorze
+	ShelfCopy(path string)        // wkłada plik do schowka (Ctrl+V wkleja go w folderze, mailu, komunikatorze)
+	ShelfExists(path string) bool // czy plik jeszcze jest na dysku
 	ReplyStart(n *Notif)
 	ReplySend(n *Notif, text string)
 	ReplyCancel(n *Notif)
@@ -110,30 +119,34 @@ type mutedApp struct {
 }
 
 type config struct {
-	Vis       int         `json:"widocznosc"`
-	HoverOpen bool        `json:"rozwijaj_po_najechaniu"`
-	NoNotifs  bool        `json:"bez_powiadomien"`
-	NoSound   bool        `json:"bez_dzwieku"`
-	Full      bool        `json:"na_pelnym_ekranie"`
-	SysVol    bool        `json:"kolko_glosnosc_systemu"`
-	Welcomed  bool        `json:"powitanie"`
-	Page      int         `json:"strona"`
-	Look      look        `json:"wyglad"`
-	MuteUntil int64       `json:"cisza_do"` // 0 = brak, -1 = do odwołania
-	Muted     []mutedApp  `json:"wyciszone"`
-	Warned    []string    `json:"ostrzezono"`         // o tych blokadach już powiadomiono
-	SkipWarn  []string    `json:"ukryte_ostrzezenia"` // te użytkownik ukrył
-	Timer     timerState  `json:"minutnik"`
-	Stop      stopwatch   `json:"stoper"`
-	Alarms    []alarm     `json:"alarmy"`
-	Seconds   bool        `json:"sekundy"`
-	Lang      string      `json:"jezyk"` // "" angielski, "pl" polski
-	Tabs      []tabItem   `json:"katalogi"`
-	Todo      []task      `json:"zadania"`
-	Water     water       `json:"woda"`
-	Weather   weather.Cfg `json:"pogoda"`
-	Lyrics    bool        `json:"napisy"`     // napisy do muzyki z LRCLIB
-	NoClock   bool        `json:"bez_zegara"` // data i godzina ukryte
+	Vis       int          `json:"widocznosc"`
+	HoverOpen bool         `json:"rozwijaj_po_najechaniu"`
+	NoNotifs  bool         `json:"bez_powiadomien"`
+	NoSound   bool         `json:"bez_dzwieku"`
+	Full      bool         `json:"na_pelnym_ekranie"`
+	SysVol    bool         `json:"kolko_glosnosc_systemu"`
+	Welcomed  bool         `json:"powitanie"`
+	Page      int          `json:"strona"`
+	Look      look         `json:"wyglad"`
+	MuteUntil int64        `json:"cisza_do"` // 0 = brak, -1 = do odwołania
+	Muted     []mutedApp   `json:"wyciszone"`
+	Warned    []string     `json:"ostrzezono"`         // o tych blokadach już powiadomiono
+	SkipWarn  []string     `json:"ukryte_ostrzezenia"` // te użytkownik ukrył
+	Timer     timerState   `json:"minutnik"`
+	Stop      stopwatch    `json:"stoper"`
+	Alarms    []alarm      `json:"alarmy"`
+	Seconds   bool         `json:"sekundy"`
+	Lang      string       `json:"jezyk"` // "" angielski, "pl" polski
+	Tabs      []tabItem    `json:"katalogi"`
+	Todo      []task       `json:"zadania"`
+	Water     water        `json:"woda"`
+	Weather   weather.Cfg  `json:"pogoda"`
+	Lyrics    bool         `json:"napisy"`           // napisy do muzyki z LRCLIB
+	NoClock   bool         `json:"bez_zegara"`       // data i godzina ukryte
+	ClipOn    bool         `json:"historia_schowka"` // zapamiętuj skopiowane teksty (tylko w pamięci)
+	Cal       calendar.Cfg `json:"kalendarz"`
+	Shelf     []shelfItem  `json:"polka"`
+	ShelfOff  bool         `json:"bez_polki"` // nie przyjmuj upuszczanych plików
 
 	NoUpdCheck bool   `json:"bez_sprawdzania_aktualizacji"`
 	AutoUpdate bool   `json:"aktualizuj_sam"`
@@ -168,10 +181,13 @@ const (
 	pgWater   // przypomnienie o wodzie
 	pgTodo    // lista zadań
 	pgWeather // pogoda
+	pgClip    // historia schowka
+	pgCal     // kalendarz
+	pgShelf   // półka na pliki
 )
 
 // tabPages: strony, które można ukryć i przestawiać w ustawieniach (bez ustawień, które są zawsze ostatnie).
-var TabPages = []int{PgMedia, PgTimer, PgStop, pgAlarm, pgNotif, pgWater, pgTodo, pgWeather}
+var TabPages = []int{PgMedia, PgTimer, PgStop, pgAlarm, pgNotif, pgWater, pgTodo, pgWeather, pgClip, pgCal, pgShelf}
 
 const (
 	actNone = iota
@@ -270,7 +286,24 @@ type Island struct {
 	todoOn                     bool    // trwa wpisywanie zadania
 	tscroll                    int     // pierwsze widoczne zadanie
 	todoDay                    int     // dzień roku, dla którego posprzątano zrobione zadania
-	wSet                       bool    // na stronie wody zamiast wykresu widać ustawienia
+	clips                      []clipEntry
+	clipSeq                    uint32 // ostatni znany numer zmiany schowka
+	clipPoll                   int64  // kiedy ostatnio pytaliśmy o schowek
+	clipInit                   bool   // numer zmiany schowka jest już znany
+	clipFlash, clipFlashAt     int64  // wpis, który właśnie skopiowano z historii, i do kiedy to pokazać
+	cscroll                    int    // pierwszy widoczny wpis historii
+	cal                        []calendar.Event
+	calAt, calAsked            int64 // kiedy ostatnio pobrano kalendarz i kiedy ostatnio o niego pytano
+	calBusy, calErr            bool
+	calMsg                     string          // błąd wpisanego linku (bez samego linku)
+	calDone                    map[string]bool // wydarzenia, o których już przypomniano
+	cscrollCal                 int             // pierwszy widoczny wiersz listy kalendarza
+	sscroll                    int             // pierwszy widoczny plik na półce
+	shelfChk                   int64           // kiedy ostatnio sprawdzano, czy pliki jeszcze są
+	shelfFlash                 string          // plik, który właśnie skopiowano do schowka
+	shelfFlashAt               int64
+	swOpen                     int  // kategoria, którą ma pokazać okno ustawień po otwarciu
+	wSet                       bool // na stronie wody zamiast wykresu widać ustawienia
 	wx                         *weather.Now
 	wxBusy, wxErr              bool
 	wxAsked                    int64
@@ -544,6 +577,9 @@ func (is *Island) Tick(t time.Time, dt float32) {
 	is.tickUpdate()
 	is.tickWater()
 	is.tickWeather()
+	is.tickClip()
+	is.tickCalendar()
+	is.tickShelf()
 	if is.banner != nil {
 		if is.Hover && !is.banner.Sticky {
 			is.bannerUntil = max(is.bannerUntil, now+1500)
@@ -1318,6 +1354,12 @@ func (is *Island) Click(id string, arg int) {
 		is.clickTodo(id, arg)
 	case "wdrink", "wsnooze", "won", "wset", "wgoal", "wglass", "wevery", "wundo":
 		is.clickWater(id, arg)
+	case "shelfopen", "shelfreveal", "shelfcopy", "shelfdel", "shelfclear":
+		is.clickShelf(id, arg)
+	case "calrefresh", "calsettings", "calopen":
+		is.clickCalendar(id, arg)
+	case "clipuse", "clipdel", "clipclear", "clipon":
+		is.clickClip(id, arg)
 	case "wxcity", "wxpick", "wxrefresh", "wxview":
 		is.clickWeather(id, arg)
 	case "expand":
@@ -1469,6 +1511,10 @@ func (is *Island) Click(id string, arg int) {
 			is.closeBanner()
 			is.setTab, is.stay = tabUpdates, now+2000
 			is.openPage(PgSettings)
+		} else if n != nil && n.Kind == "cal" {
+			is.closeBanner()
+			is.stay = now + 2000
+			is.openPage(pgCal)
 		} else if n != nil && n.Kind == "water" {
 			is.closeBanner()
 			is.stay = now + 2000
@@ -2002,6 +2048,21 @@ func (is *Island) wheelPage(d int) bool {
 				is.scroll = max(0, min(is.scroll-d, len(is.Notifs)-3))
 				return true
 			}
+		case "shelfopen", "shelfcopy", "shelfreveal", "shelfdel":
+			if n := len(is.Cfg.Shelf); n > shelfRows {
+				is.sscroll = max(0, min(is.sscroll-d, n-shelfRows))
+				return true
+			}
+		case "callist":
+			if n := len(is.calList()); n > calRows {
+				is.cscrollCal = max(0, min(is.cscrollCal-d, n-calRows))
+				return true
+			}
+		case "clipuse", "clipdel":
+			if len(is.clips) > clipRows {
+				is.cscroll = max(0, min(is.cscroll-d, len(is.clips)-clipRows))
+				return true
+			}
 		case "todocheck", "tododel":
 			if len(is.Cfg.Todo) > todoRows {
 				is.tscroll = max(0, min(is.tscroll-d, len(is.Cfg.Todo)-todoRows))
@@ -2035,7 +2096,7 @@ func (is *Island) wheelPage(d int) bool {
 
 // passive: strefy, które nie reagują na kliknięcie (tło strony, dół wyspy, obszary dla kółka).
 func passive(id string) bool {
-	return id == "page" || id == "tlarea" || id == "laps"
+	return id == "page" || id == "tlarea" || id == "laps" || id == "callist"
 }
 
 // setActions dopina do powiadomienia oryginalne przyciski z dymka Windows.

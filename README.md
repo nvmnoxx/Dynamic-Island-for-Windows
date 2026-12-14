@@ -26,6 +26,9 @@ One portable `.exe` with no installer and no dependencies. Written in Go with no
 - **Water:** count glasses with one click and see today's total and chart. Reminders are off until you turn them on under **Settings** on the water page: then the island reminds you every hour (you choose the interval), between 8:00 and 22:00, until you reach your daily goal. *In 15 min* snoozes the reminder
 - **To-Do:** a short list of today's tasks with a counter. Tasks you check off are removed the next day
 - **Weather:** pick your city and see the temperature, rain chance, wind, humidity and air quality, with a forecast for the next 10 hours or the next 7 days (switch between **Hours** and **Days** above the forecast). The data comes from [Open-Meteo](https://open-meteo.com), no account needed
+- **Clipboard:** the last 20 texts you copied, in memory only. Off until you turn it on (**Settings → Clipboard**). Click an entry to put it back on the clipboard. Texts that password managers mark as secret are skipped.
+- **Calendar:** the next events from your calendar as a read-only ICS link (for example the secret iCal address in Google Calendar), with a reminder 10 minutes before. Recurring events and time zones are supported. Off until you add a link (**Settings → Calendar**).
+- **Files:** a shelf for files. Drop files on the island and they stay on the shelf (only their location is remembered). From there you can open a file, show it in Explorer, or copy it to the clipboard and paste it with Ctrl+V into a folder, an email or a chat.
 
 **Timer, stopwatch and alarms**
 - Timer on a scrolling ruler: use the scroll wheel or drag it, up to 2 hours, or type the time
@@ -74,7 +77,7 @@ Requirements: Windows 11, 64-bit.
 - **Scroll** over the music timeline to change the volume, over the timer ruler or time to set minutes, over the laps or a long list to see more. Elsewhere the wheel does nothing, so you can't change anything by accident.
 - **Switch pages** with **Ctrl + scroll wheel**: hold Ctrl and turn the wheel anywhere on the expanded island to go to the next or previous page, quickly and without aiming at small buttons. It never touches the volume, timer or lists. You can also click the icons or dots at the bottom.
 - **Settings** are under the last icon, or in their own window: right-click the island and choose **Settings…**. There you can also turn on *Start with Windows*. In the window, type in the search box to find any option.
-- **Water, To-Do and Weather** are pages of their own. You can hide any page or change their order in **Settings → General** (on the island) or **Settings → Tabs** (in the window).
+- **Water, To-Do, Weather, Clipboard, Calendar and Files** are pages of their own (Clipboard, Calendar and Files are hidden until you turn them on or drop a file). You can hide any page or change their order in **Settings → General** (on the island) or **Settings → Tabs** (in the window).
 - **Weather:** on the weather page, click the city name and type a city, then press Enter and pick it from the list.
 - **Lyrics:** on the music page, click the speech bubble left of the controls. The island widens and shows the words of the song as it plays, and the small island shows the current line instead of the cover and title. Click the bubble again to hide them.
 - To switch between the island and the notch, open **Settings → Appearance → Style**.
@@ -105,6 +108,7 @@ Treat the Client Secret like a password and don't share it with anyone. The isla
 - To make the lyrics background pulse with the bass, the program listens to the sound your PC plays (around 125 Hz), only while lyrics are shown (on the music page or the small island) and music is playing. The sound is only measured on your PC; it is never recorded, saved or sent.
 - With a city set, the weather page asks [Open-Meteo](https://open-meteo.com) for the weather. When you search for a city, the name you type is sent; after that only the city's coordinates are sent, and only while the weather page is open. No account and no key are needed.
 - Water reminders and the to-do list stay on your PC.
+- The clipboard history stays in memory and is never written to disk or to the log. With a calendar link set, the program downloads that one address every 15 minutes (read-only). The link is saved in your settings file and is never shown or logged, so keep it private. The files shelf remembers only file locations and never reads the files.
 - The only other connection is to Discord, and only if you connect it.
 - The log file (`log.txt`) never contains message text.
 - With background blur on, the island doesn't appear in screenshots, recordings or screen sharing. Windows has to leave it out so the island can see what is behind itself.

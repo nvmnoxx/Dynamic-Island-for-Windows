@@ -23,8 +23,11 @@ type tabItem struct {
 }
 
 // tabIcons i tabNames według numeru strony (pgMedia…pgWeather; 5 to ustawienia).
-var tabIcons = []string{"note", "timer", "stoper", "alarm", "bell", "gear", "drop", "todo", "cloud"}
-var tabNames = []string{"Music", "Timer", "Stopwatch", "Alarm", "Notifications", "Settings", "Water", "To-Do", "Weather"}
+var tabIcons = []string{"note", "timer", "stoper", "alarm", "bell", "gear", "drop", "todo", "cloud", "clip", "calendar", "tray"}
+var tabNames = []string{"Music", "Timer", "Stopwatch", "Alarm", "Notifications", "Settings", "Water", "To-Do", "Weather", "Clipboard", "Calendar", "Files"}
+
+// defaultHidden: strony, które trzeba najpierw włączyć (zbierają dane albo wymagają ustawienia), więc nowa strona nie jest widoczna od razu.
+func defaultHidden(p int) bool { return p == pgClip || p == pgCal || p == pgShelf }
 
 // fixTabs pilnuje, żeby każdy katalog był na liście dokładnie raz.
 func (is *Island) fixTabs() {
@@ -38,7 +41,7 @@ func (is *Island) fixTabs() {
 	}
 	for _, i := range TabPages { // nowe strony dochodzą na koniec listy, widoczne
 		if !seen[i] {
-			out = append(out, tabItem{i, true})
+			out = append(out, tabItem{i, !defaultHidden(i)})
 		}
 	}
 	is.Cfg.Tabs = out
@@ -61,6 +64,15 @@ func (is *Island) tabOn(p int) bool {
 		}
 	}
 	return false
+}
+
+// setTabOn pokazuje albo ukrywa stronę na pasku.
+func (is *Island) setTabOn(p int, on bool) {
+	for i := range is.Cfg.Tabs {
+		if is.Cfg.Tabs[i].ID == p {
+			is.Cfg.Tabs[i].On = on
+		}
+	}
 }
 
 // homeTab: co otworzyć, gdy nic się nie dzieje.

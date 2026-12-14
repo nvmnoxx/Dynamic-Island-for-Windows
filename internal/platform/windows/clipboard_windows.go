@@ -88,6 +88,7 @@ func clipSave() []clipItem {
 }
 
 func clipRestore(items []clipItem) {
+	touchClip()
 	if !openClip() {
 		return
 	}
@@ -99,6 +100,7 @@ func clipRestore(items []clipItem) {
 }
 
 func clipSet(s string) bool {
+	touchClip()
 	w := syscall.StringToUTF16(strings.ReplaceAll(s, "\x00", ""))
 	if !openClip() {
 		return false
@@ -195,6 +197,7 @@ func readField() string {
 	press('C', true)
 	for i := 0; i < 16; i++ {
 		time.Sleep(25 * time.Millisecond)
+		touchClip()
 		if got := clipGet(); got != clipMark && got != "" {
 			return got
 		}
