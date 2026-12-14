@@ -46,8 +46,8 @@ const maxThemeFile = 1 << 20 // plik z motywami jest malutki
 
 // fileDialog pokazuje okno wyboru pliku i zwraca ścieżkę ("" = anulowano).
 func (a *app) fileDialog(save bool, name string) string {
+	// wątek zostaje zablokowany do końca gorutyny, więc Go go potem zamyka razem z jego stanem COM
 	runtime.LockOSThread()
-	defer runtime.UnlockOSThread()
 	winapi.PCoInitializeEx.Call(0, 2) // COINIT_APARTMENTTHREADED: okno Eksploratora potrzebuje COM
 	buf := make([]uint16, 1024)
 	if save {

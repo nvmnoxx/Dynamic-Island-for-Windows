@@ -14,9 +14,12 @@ type feature struct {
 
 // whatsNew: nowości na ekranie powitalnym; przy każdej wersji do uzupełnienia.
 var whatsNew = []feature{
-	{"clip", "Clipboard", "The last copied texts, off until you turn it on", gfx.RGB{R: 191, G: 90, B: 242}},
-	{"calendar", "Calendar", "Next events from your calendar link, with a reminder", gfx.RGB{R: 255, G: 69, B: 58}},
-	{"tray", "Files", "Drop files on the island and take them from there", gfx.RGB{R: 255, G: 159, B: 10}},
+	{"theme", "Themes and a new settings window", "Ready themes, your own, import and export", gfx.RGB{R: 191, G: 90, B: 242}},
+	{"island", "Mini island", "Really tiny; Ctrl + click expands it", gfx.RGB{R: 142, G: 142, B: 147}},
+	{"keys", "Your own shortcuts", "Global keys for the island, music and silence", gfx.RGB{R: 10, G: 132, B: 255}},
+	{"chat", "Pictures from Discord", "Images, GIFs and server emoji in notifications", gfx.RGB{R: 88, G: 101, B: 242}},
+	{"tray", "Files, clipboard and calendar", "New pages; drop files on the island", gfx.RGB{R: 255, G: 159, B: 10}},
+	{"pages", "Fonts and page mode", "Nothing or Space Mono; open the last page", gfx.RGB{R: 255, G: 55, B: 95}},
 }
 
 // tips: druga strona powitania.

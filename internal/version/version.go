@@ -1,6 +1,6 @@
 package version
 
 const (
-	App  = "1.4" // musi się zgadzać z tagiem wydania na GitHubie (v1.4)
+	App  = "1.5" // musi się zgadzać z tagiem wydania na GitHubie (v1.5)
 	Repo = "nvmnoxx/Dynamic-Island-for-Windows"
 )
