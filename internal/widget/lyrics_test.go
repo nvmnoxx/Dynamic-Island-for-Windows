@@ -361,6 +361,34 @@ func TestNavIcons(t *testing.T) {
 	_ = at
 }
 
+// Przy więcej niż 9 stronach ikony nie mieszczą się na dole wyspy, więc zamieniają się w kropki.
+func TestNavManyPages(t *testing.T) {
+	is, _ := mk()
+	at := run(is, base, .5)
+	is.Mouse(0, 20)
+	is.openPage(PgTimer)
+	at = run(is, at, 1)
+	if len(is.navPages()) > maxNavIcons || is.navStyle() != navIconsStyle {
+		t.Fatal("domyślnie ikony", len(is.navPages()))
+	}
+	for _, p := range []int{pgClip, pgCal, pgShelf} {
+		is.setTabOn(p, true)
+	}
+	run(is, at, 1)
+	frame(is, 1.5)
+	if is.navStyle() != navDotsStyle || is.Cfg.Look.Nav != navIconsStyle {
+		t.Fatal("12 stron: kropki, ustawienie bez zmian")
+	}
+	for _, z := range is.zones {
+		if z.id == "nav" && (z.x < -is.W.v/2 || z.x+z.w > is.W.v/2) {
+			t.Fatal("kropka poza wyspą", z)
+		}
+	}
+	if is.H.v != is.fullH(PgTimer) || is.navBottom() != navH {
+		t.Fatal("dół strony jak przy kropkach")
+	}
+}
+
 // Przy włączonych napisach mała wyspa jest cały czas widoczna i pokazuje bieżącą linijkę zamiast tytułu.
 func TestLyricsCompact(t *testing.T) {
 	is, p := mk()

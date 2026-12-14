@@ -493,7 +493,19 @@ func Invisible(r rune) bool {
 		(r >= 0x202A && r <= 0x202E) || (r >= 0x2066 && r <= 0x2069) || r < 32 || (r >= 0x1F3FB && r <= 0x1F3FF)
 }
 
-func (fs *FontSet) find(r rune, w int) (*TTF, uint16) {
+// find: czcionka i glif dla znaku r oraz mnożnik wielkości (patrz face). Znaki, których nie ma w czcionce
+// rodziny, bierze czcionka systemowa, a dalej czcionki zapasowe (emoji, inne pisma).
+func (fs *FontSet) find(r rune, w int, size float32) (*TTF, uint16, float32) {
+	if f, k := fs.face(w, size); f != nil {
+		if g := f.gid(r); g != 0 {
+			return f, g, k
+		}
+	}
+	f, g := fs.findSys(r, w)
+	return f, g, 1
+}
+
+func (fs *FontSet) findSys(r rune, w int) (*TTF, uint16) {
 	if f := fs.Main[w]; f != nil {
 		if g := f.gid(r); g != 0 {
 			return f, g
@@ -545,12 +557,13 @@ func (fs *FontSet) glyph(f *TTF, g uint16, px float32, sub int) *Sprite {
 
 func Measure(s string, size float32, w int) float32 {
 	var x float32
+	ps := pickSize(s, size)
 	for _, r := range s {
 		if Invisible(r) {
 			continue
 		}
-		f, g := Fonts.find(r, w)
-		x += float32(f.adv(g)) / float32(f.upem)
+		f, g, k := Fonts.find(r, w, ps)
+		x += float32(f.adv(g)) / float32(f.upem) * k
 	}
 	return x * size
 }
@@ -561,12 +574,13 @@ func Ellipsis(s string, size float32, w int, maxW float32) string {
 	}
 	maxW -= Measure("…", size, w)
 	var x float32
+	ps := pickSize(s, size)
 	for i, r := range s {
 		if Invisible(r) {
 			continue
 		}
-		f, g := Fonts.find(r, w)
-		x += float32(f.adv(g)) / float32(f.upem) * size
+		f, g, k := Fonts.find(r, w, ps)
+		x += float32(f.adv(g)) / float32(f.upem) * size * k
 		if x > maxW {
 			for i > 0 && s[i-1] == ' ' {
 				i--
@@ -583,11 +597,12 @@ func (c *Canvas) Text(x, y float32, s string, size float32, w int, al float32, c
 	px := size * c.S
 	X := (x-wd*al)*c.S + c.Ox
 	Y := int(math.Round(float64(y*c.S + c.Oy)))
+	ps := pickSize(s, size)
 	for _, r := range s {
 		if Invisible(r) {
 			continue
 		}
-		f, g := Fonts.find(r, w)
+		f, g, k := Fonts.find(r, w, ps)
 		q := int(math.Floor(float64(X*4 + .5)))
 		sub := q & 3
 		ix := (q - sub) / 4
@@ -597,12 +612,12 @@ func (c *Canvas) Text(x, y float32, s string, size float32, w int, al float32, c
 				if l.fg {
 					lc = col
 				}
-				c.blit(Fonts.glyph(f, l.g, px, sub), ix, Y, lc, alpha*float32(l.a)/255)
+				c.blit(Fonts.glyph(f, l.g, px*k, sub), ix, Y, lc, alpha*float32(l.a)/255)
 			}
 		} else {
-			c.blit(Fonts.glyph(f, g, px, sub), ix, Y, col, alpha)
+			c.blit(Fonts.glyph(f, g, px*k, sub), ix, Y, col, alpha)
 		}
-		X += float32(f.adv(g)) / float32(f.upem) * px
+		X += float32(f.adv(g)) / float32(f.upem) * px * k
 	}
 	return wd
 }

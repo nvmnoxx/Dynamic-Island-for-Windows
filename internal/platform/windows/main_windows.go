@@ -58,6 +58,8 @@ type app struct {
 	chime     []byte
 	wins      []*pwin // okna ustawień i powitania
 	panelProc uintptr
+	hot       [widget.HkN]widget.Hotkey // zarejestrowane globalne skróty
+	hotSet    bool
 }
 
 var A app
@@ -488,11 +490,13 @@ func (a *app) wndProc(h, msg, wp, lp uintptr) uintptr {
 		}
 	case 0x201:
 		a.is.Mouse(a.cursor())
+		a.is.Mods = mods()
 		a.is.Press()
 		winapi.PSetCapture.Call(h)
 		return 0
 	case 0x202:
 		a.is.Mouse(a.cursor())
+		a.is.Mods = mods()
 		winapi.PReleaseCapture.Call()
 		a.is.Release()
 		return 0
@@ -519,11 +523,8 @@ func (a *app) wndProc(h, msg, wp, lp uintptr) uintptr {
 		if d := a.wheelAcc / 120; d != 0 {
 			a.wheelAcc -= d * 120
 			a.is.Mouse(a.cursor())
-			if wp&8 != 0 { // MK_CONTROL: Ctrl + kółko zmienia strony
-				a.is.WheelCtrl(d)
-			} else {
-				a.is.Wheel(d)
-			}
+			a.is.Mods = mods() // Ctrl (albo inny klawisz z ustawień) + kółko zmienia strony
+			a.is.WheelMod(d)
 		}
 		return 0
 	case 0x218: // WM_POWERBROADCAST: PBT_APMPOWERSTATUSCHANGE, np. podłączona ładowarka
@@ -569,6 +570,11 @@ func (a *app) wndProc(h, msg, wp, lp uintptr) uintptr {
 		return 0
 	case wmDropFiles:
 		a.onDrop(wp)
+		return 0
+	case wmHotkey:
+		if i := int(wp) - hotBase; i >= 0 && i < widget.HkN {
+			a.is.Hotkey(i)
+		}
 		return 0
 	case 0x16: // WM_ENDSESSION
 		a.saveNow()
@@ -836,6 +842,7 @@ func (a *app) loop() {
 		a.is.Bass = math.Float32frombits(bassBits.Load())
 		bassWant.Store(a.is.ArtA.To > 0) // tło w kolorze okładki: strona muzyki albo mała wyspa z napisami
 		a.is.Mouse(a.cursor())
+		a.syncHotkeys()
 		a.is.Tick(now, dt)
 		if on := (a.is.Key == widget.ViewKey{Kind: widget.VPage, Sub: widget.PgMedia}); on != mediaPage.Load() {
 			mediaPage.Store(on)

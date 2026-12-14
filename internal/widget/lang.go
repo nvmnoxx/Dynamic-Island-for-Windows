@@ -203,6 +203,7 @@ var pl = map[string]string{
 	"Forecast": "Prognoza", "Hours": "Godziny", "Days": "Dni",
 	// nawigacja: trzy style i podpowiedź o Ctrl + kółko
 	"None": "Brak", "Ctrl + scroll wheel switches pages anywhere on the island": "Ctrl + kółko myszy zmienia strony w dowolnym miejscu wyspy",
+	"%s + scroll wheel switches pages anywhere on the island": "%s + kółko myszy zmienia strony w dowolnym miejscu wyspy",
 	"Pages at the bottom of the island: icons, dots or nothing. With Ctrl held, the scroll wheel moves to the next or previous page wherever the pointer is on the expanded island.": "Strony na dole wyspy: ikony, kropki albo nic. Z wciśniętym Ctrl kółko myszy przechodzi do następnej albo poprzedniej strony, gdziekolwiek jest kursor na rozwiniętej wyspie.",
 	"Page navigation your way": "Nawigacja po swojemu", "Icons, dots or none; Ctrl + scroll wheel always works": "Ikony, kropki albo nic; Ctrl + kółko działa zawsze",
 	"Remember copied texts": "Pamiętaj skopiowane teksty", "The last 20 texts, shown in the Clipboard tab": "Ostatnie 20 tekstów, widoczne w zakładce Schowek",
@@ -228,12 +229,17 @@ var pl = map[string]string{
 	"the calendar link must start with https://":       "link do kalendarza musi zaczynać się od https://",
 	// półka na pliki
 	"Files": "Pliki", "On the shelf": "na półce", "Accept dropped files": "Przyjmuj upuszczone pliki", "Files on the shelf": "Pliki na półce", "%d files": "Plików: %d",
-	"The last copied texts, off until you turn it on":                                     "Ostatnio skopiowane teksty, wyłączone do czasu włączenia",
-	"Next events from your calendar link, with a reminder":                                "Najbliższe wydarzenia z linku do kalendarza, z przypomnieniem",
-	"Drop files on the island and take them from there":                                   "Upuść pliki na wyspę i zabierz je stamtąd",
-	"Drop files on the island. They stay where they are; the shelf only remembers where.": "Upuść pliki na wyspę. Zostają tam, gdzie są, a półka tylko zapamiętuje, gdzie.",
-	"Dropping files is turned off in Settings.":                                           "Upuszczanie plików jest wyłączone w ustawieniach.",
-	"Drop files on the island to keep them on the shelf":                                  "Upuść pliki na wyspę, żeby trzymać je na półce",
-	"Files stay where they are. The shelf remembers only their location, and files that disappear from the disk are removed from the list.":                                                                               "Pliki zostają tam, gdzie są. Półka zapamiętuje tylko ich lokalizację, a pliki, które znikną z dysku, schodzą z listy.",
+	"The last copied texts, off until you turn it on":                                                                                       "Ostatnio skopiowane teksty, wyłączone do czasu włączenia",
+	"Next events from your calendar link, with a reminder":                                                                                  "Najbliższe wydarzenia z linku do kalendarza, z przypomnieniem",
+	"Drop files on the island and take them from there":                                                                                     "Upuść pliki na wyspę i zabierz je stamtąd",
+	"Drop files on the island. They stay where they are; the shelf only remembers where.":                                                   "Upuść pliki na wyspę. Zostają tam, gdzie są, a półka tylko zapamiętuje, gdzie.",
+	"Dropping files is turned off in Settings.":                                                                                             "Upuszczanie plików jest wyłączone w ustawieniach.",
+	"Drop files on the island to keep them on the shelf":                                                                                    "Upuść pliki na wyspę, żeby trzymać je na półce",
+	"Files stay where they are. The shelf remembers only their location, and files that disappear from the disk are removed from the list.": "Pliki zostają tam, gdzie są. Półka zapamiętuje tylko ich lokalizację, a pliki, które znikną z dysku, schodzą z listy.",
 	"Use the private ICS link of your calendar. In Google Calendar: Settings, Integrate calendar, Secret address in iCal format. The program only reads it. The link is saved in your settings file, so keep it private.": "Użyj prywatnego linku ICS swojego kalendarza. W Kalendarzu Google: Ustawienia, Integracja kalendarza, Tajny adres w formacie iCal. Program tylko go czyta. Link jest zapisany w pliku ustawień, więc nie udostępniaj go nikomu.",
+	// 1.5: tryb mini, skróty, motywy, czcionki
+	"Notifications on":                         "Powiadomienia włączone",
+	"Notifications stay in the list, silently": "Powiadomienia trafiają po cichu na listę",
+	"Banners and sound are back":               "Banery i dźwięk wróciły",
+	"Play/Pause":                               "Odtwórz/Wstrzymaj",
 }

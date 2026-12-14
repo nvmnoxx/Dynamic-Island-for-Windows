@@ -185,14 +185,16 @@ func TestAlarm(t *testing.T) {
 func TestNotifs(t *testing.T) {
 	is, p := mk()
 	at := run(is, base, .5)
-	for i := int64(1); i <= 6; i++ {
-		is.AddNotif(&Notif{ID: i, AppName: "App", Title: "T", Body: strings.Repeat("słowo ", int(i*9)), At: is.Now}, i > 4)
+	for i := int64(1); i <= 5; i++ {
+		is.AddNotif(&Notif{ID: i, AppName: "App", Title: "T", Body: strings.Repeat("słowo ", int(i*9)), At: is.Now}, i == 5)
 	}
 	at = run(is, at, 1)
 	if is.Key != (ViewKey{vBanner, 5}) {
 		t.Fatal(is.Key)
 	}
 	at = hit(t, is, at, "bopen", 0)
+	is.AddNotif(&Notif{ID: 6, AppName: "App", Title: "T", Body: strings.Repeat("słowo ", 54), At: is.Now}, true)
+	at = run(is, at, 1)
 	if is.Key != (ViewKey{vBanner, 6}) {
 		t.Fatal(is.Key)
 	}
@@ -221,6 +223,35 @@ func TestNotifs(t *testing.T) {
 	run(is, at, 2)
 	if is.Key.Kind != VHidden {
 		t.Fatal(is.Key)
+	}
+}
+
+// TestBannerReplace: nowe powiadomienie zaraz po poprzednim od razu zajmuje baner, a poprzednie zostaje w historii.
+func TestBannerReplace(t *testing.T) {
+	is, p := mk()
+	at := run(is, base, .5)
+	is.AddNotif(&Notif{ID: 1, AppName: "App", Title: "Ola", Body: "pierwsza", At: is.Now}, true)
+	at = run(is, at, .4)
+	is.AddNotif(&Notif{ID: 2, AppName: "App", Title: "Kuba", Body: "druga", At: is.Now}, true)
+	is.AddNotif(&Notif{ID: 3, AppName: "App", Title: "Ola", Body: "trzecia", At: is.Now}, true)
+	at = run(is, at, .4)
+	if is.Key != (ViewKey{vBanner, 3}) || len(is.queue) != 0 {
+		t.Fatal("najnowsze powinno zastąpić baner", is.Key, len(is.queue))
+	}
+	if len(is.Notifs) != 3 || is.Notifs[1].ID != 2 || is.Notifs[2].ID != 1 {
+		t.Fatal("poprzednie mają zostać w historii", len(is.Notifs))
+	}
+	if n := strings.Count(strings.Join(p.log, " "), "ding"); n != 3 {
+		t.Fatal("każde powiadomienie z dźwiękiem", n, p.log)
+	}
+	// alarmów i komunikatów wyspy nie podmieniamy: nowa wiadomość czeka w kolejce
+	is.closeBanner()
+	is.AddNotif(&Notif{ID: 4, Own: true, Sticky: true, AppName: "App", Title: "Alarm", At: is.Now}, true)
+	at = run(is, at, .4)
+	is.AddNotif(&Notif{ID: 5, AppName: "App", Title: "Kuba", Body: "piąta", At: is.Now}, true)
+	run(is, at, .4)
+	if is.Key != (ViewKey{vBanner, 4}) || len(is.queue) != 1 {
+		t.Fatal("alarm zostaje", is.Key, len(is.queue))
 	}
 }
 

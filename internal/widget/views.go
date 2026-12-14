@@ -180,12 +180,15 @@ func (is *Island) view(c *gfx.Canvas, k ViewKey, px, py int) {
 	case vCompact:
 		is.origin(c, -is.W.v/2, is.Y.v, px, py)
 		is.drawCompact(c, int(k.Sub))
+	case vMini:
+		is.origin(c, -is.W.v/2, is.Y.v, px, py)
+		is.drawMini(c, int(k.Sub))
 	case VPage:
 		is.drawPage(c, int(k.Sub), px, py)
 	case vBanner:
 		is.origin(c, -pageW/2, is.Y.v, px, py)
-		if is.oldBanner != nil {
-			is.drawBanner(c, is.oldBanner)
+		if n := is.bannerOf(k.Sub); n != nil {
+			is.drawBanner(c, n)
 		}
 	case vRing:
 		is.origin(c, -pageW/2, is.Y.v, px, py)
@@ -475,7 +478,7 @@ func (is *Island) bodyY(p int) float32 {
 
 // navBottom: wysokość dołu strony pod treścią: ikony, kreska z kropkami albo sam margines.
 func (is *Island) navBottom() float32 {
-	switch is.Cfg.Look.Nav {
+	switch is.navStyle() {
 	case navDotsStyle:
 		return navH
 	case navNone:
@@ -540,7 +543,7 @@ func (is *Island) drawPage(c *gfx.Canvas, p int, px, py int) {
 	c.ClipEnd = 0
 	// pasek stron stoi przy dolnej krawędzi wyspy, także gdy wyspa zmienia wysokość
 	is.origin(c, -W/2, is.Y.v, px, py)
-	switch is.Cfg.Look.Nav {
+	switch is.navStyle() {
 	case navDotsStyle:
 		is.drawNav(c, p, W, is.H.v-navH/2)
 	case navIconsStyle:
@@ -811,6 +814,18 @@ func artGlow(acc, bg gfx.RGB) gfx.RGB {
 	return gfx.RGB{R: sat(r), G: sat(g), B: sat(b)}
 }
 
+// maxNavIcons: tyle ikon stron mieści się na dole wyspy; przy większej liczbie stron ikony zamieniają się w kropki.
+const maxNavIcons = 9
+
+// navStyle: styl nawigacji, który naprawdę widać. Ikony przy więcej niż 9 stronach wychodziłyby poza wyspę,
+// więc wtedy są kropki (ustawienie zostaje i wraca, gdy stron znów będzie mniej).
+func (is *Island) navStyle() int {
+	if s := is.Cfg.Look.Nav; s != navIconsStyle || len(is.navPages()) <= maxNavIcons {
+		return s
+	}
+	return navDotsStyle
+}
+
 // navPages: strony w kolejności kropek (widoczne zakładki i na końcu ustawienia).
 func (is *Island) navPages() []int { return append(is.visibleTabs(), PgSettings) }
 
@@ -941,12 +956,31 @@ func (is *Island) drawTimeline(c *gfx.Canvas, m *Media, live bool) {
 	if live && m.CanSeek && is.zone(seekX-6, 90, seekW+12, 22, "seek", 0) || drag {
 		th = 8
 	}
-	c.Rect(seekX, 101-th/2, seekW, th, th/2, White, .2)
-	c.Rect(seekX, 101-th/2, max(th, seekW*f), th, th/2, White, .92)
+	progress(c, seekX, 101, seekW, th, f, White)
 	if !m.NoTime {
 		c.Text(seekX-10, 105, fmtClock(pos/1000), 11.5, gfx.Reg, 1, gray, 1)
 		c.Text(seekX+seekW+10, 105, "-"+fmtClock((m.Dur-pos)/1000), 11.5, gfx.Reg, 0, gray, 1)
 	}
+}
+
+// progress: pasek postępu. W stylu Nothing to rząd kropek: przebyta część w kolorze akcentu.
+func progress(c *gfx.Canvas, x, cy, w, th, f float32, col gfx.RGB) {
+	if gfx.Family == gfx.FamNothing {
+		step := max(th+3, 7)
+		n := int(w/step) + 1
+		step = w / float32(n-1)
+		r := max(th/2, 2.2)
+		for i := 0; i < n; i++ {
+			if float32(i)*step <= w*f+.5 {
+				c.Circle(x+float32(i)*step, cy, r, orange, 1)
+			} else {
+				c.Circle(x+float32(i)*step, cy, r*.8, White, .22)
+			}
+		}
+		return
+	}
+	c.Rect(x, cy-th/2, w, th, th/2, col, .2)
+	c.Rect(x, cy-th/2, max(th, w*f), th, th/2, col, .92)
 }
 
 func (is *Island) adjustRow(c *gfx.Canvas, y float32, id string) {

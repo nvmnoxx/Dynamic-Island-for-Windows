@@ -43,6 +43,9 @@ func (w *welcome) Size() (float32, float32, float32, float32) { return welW, wel
 
 func (w *welcome) Draw(c *gfx.Canvas) {
 	w.is.Cfg.Look.Apply()
+	fam := gfx.Family // okno powitania czcionką systemową
+	gfx.Family = gfx.FamSystem
+	defer func() { gfx.Family = fam }()
 	W, H := float32(c.W)/c.S, float32(c.H)/c.S
 	w.zones = w.zones[:0]
 	c.Fill(SwBg())

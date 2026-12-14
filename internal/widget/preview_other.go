@@ -206,7 +206,39 @@ func Preview() {
 		"10_pmedia":     func(is *Island) { med(is); page(is, PgMedia) },
 		"11_pnomedia":   func(is *Island) { page(is, PgMedia) },
 		"1h_dots":       func(is *Island) { is.Cfg.Look.Nav = navDotsStyle; med(is); page(is, PgMedia) },
-		"1x_navnone":    func(is *Island) { is.Cfg.Look.Nav = navNone; page(is, PgTimer) },
+		// 1.5: czcionki, mini wyspa, skróty, dużo stron
+		"2a_fdot_media": func(is *Island) {
+			is.Cfg.Look.Font = gfx.FamNothing
+			is.Cfg.Look.Accent = "D71921"
+			med(is)
+			page(is, PgMedia)
+		},
+		"2b_fdot_timer": func(is *Island) { is.Cfg.Look.Font = gfx.FamNothing; is.Cfg.Look.Accent = "D71921"; page(is, PgTimer) },
+		"2c_fdot_stop": func(is *Island) {
+			is.Cfg.Look.Font = gfx.FamNothing
+			is.Cfg.Stop.toggle(is.Now - 65000)
+			page(is, PgStop)
+		},
+		"2d_fmono_media": func(is *Island) { is.Cfg.Look.Font = gfx.FamMono; med(is); page(is, PgMedia) },
+		"2e_fmono_timer": func(is *Island) { is.Cfg.Look.Font = gfx.FamMono; page(is, PgTimer) },
+		"2f_fmono_comp":  func(is *Island) { is.Cfg.Look.Font = gfx.FamMono; med(is); hov(is) },
+		"2g_fdot_light": func(is *Island) {
+			is.Cfg.Look.Font = gfx.FamNothing
+			is.Cfg.Look.Bg = "F2F2F7"
+			is.Cfg.Look.Accent = "D71921"
+			page(is, pgWeather)
+		},
+		"2h_mini":       func(is *Island) { is.Cfg.Mini = true },
+		"2i_mini_media": func(is *Island) { is.Cfg.Mini = true; med(is) },
+		"2j_mini_timer": func(is *Island) { is.Cfg.Mini = true; is.Cfg.Timer.start(is.Now - 90000); hov(is) },
+		"2k_dnd":        func(is *Island) { is.Hotkey(HkMute) },
+		"2l_manypages": func(is *Island) {
+			for _, p := range []int{pgClip, pgCal, pgShelf} {
+				is.setTabOn(p, true)
+			}
+			page(is, PgTimer)
+		},
+		"1x_navnone": func(is *Island) { is.Cfg.Look.Nav = navNone; page(is, PgTimer) },
 		"04b_lyrics": func(is *Island) {
 			med(is)
 			is.Cfg.Lyrics = true

@@ -26,6 +26,7 @@ type look struct {
 	Notch   bool    `json:"wciecie"`          // wycięcie przyklejone do górnej krawędzi zamiast pływającej wyspy
 	Nav     int     `json:"nawigacja"`        // na dole: navIconsStyle, navDotsStyle albo navNone
 	Dots    bool    `json:"kropki,omitempty"` // dawne ustawienie (1.3): kropki zamiast ikon, przenoszone do Nav
+	Font    int     `json:"czcionka"`         // gfx.FamSystem, gfx.FamNothing albo gfx.FamMono
 }
 
 // style nawigacji na dole rozwiniętej wyspy
@@ -96,6 +97,9 @@ func (l *look) fix() {
 	if l.Nav < navIconsStyle || l.Nav > navNone {
 		l.Nav = navIconsStyle
 	}
+	if l.Font < 0 || l.Font >= gfx.FamN {
+		l.Font = gfx.FamSystem
+	}
 	if _, ok := parseHex(l.Bg); !ok {
 		l.Bg = d.Bg
 	}
@@ -112,6 +116,7 @@ func (l *look) fix() {
 }
 
 func (l *look) Apply() {
+	gfx.Family = l.Font
 	bgCol, _ = parseHex(l.Bg)
 	orange, _ = parseHex(l.Accent)
 	White = gfx.RGB{R: 255, G: 255, B: 255}
@@ -425,7 +430,7 @@ func (is *Island) pageLook(c *gfx.Canvas) {
 	y += 38
 	is.choice(c, y, Tr("Navigation"), "navstyle", []string{Tr("Icons"), Tr("Dots"), Tr("None")}, []string{"navi", "navd", "navn"}, l.Nav)
 	y += 36
-	c.Text(pageW/2, y+12, gfx.Ellipsis(Tr("Ctrl + scroll wheel switches pages anywhere on the island"), 11.5, gfx.Reg, pageW-36), 11.5, gfx.Reg, .5, gray, 1)
+	c.Text(pageW/2, y+12, gfx.Ellipsis(fmt.Sprintf(Tr("%s + scroll wheel switches pages anywhere on the island"), is.pageModName()), 11.5, gfx.Reg, pageW-36), 11.5, gfx.Reg, .5, gray, 1)
 	y += 24
 	is.pill(c, 18, y, pageW-36, 30, Tr("Reset to default"), White, White, .09, "lookreset", 0)
 	if is.Now < is.blurNote && is.BlurOn() {

@@ -4,6 +4,7 @@ package widget
 
 import (
 	"math"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -146,7 +147,10 @@ type config struct {
 	ClipOn    bool         `json:"historia_schowka"` // zapamiętuj skopiowane teksty (tylko w pamięci)
 	Cal       calendar.Cfg `json:"kalendarz"`
 	Shelf     []shelfItem  `json:"polka"`
-	ShelfOff  bool         `json:"bez_polki"` // nie przyjmuj upuszczanych plików
+	ShelfOff  bool         `json:"bez_polki"`  // nie przyjmuj upuszczanych plików
+	PageMode  int          `json:"tryb_stron"` // pageActive albo pageStatic: co otworzyć po rozwinięciu
+	Mini      bool         `json:"mini"`       // malutka wyspa, rozwijana tylko kliknięciem ze skrótem
+	Keys      keys         `json:"skroty"`
 
 	NoUpdCheck bool   `json:"bez_sprawdzania_aktualizacji"`
 	AutoUpdate bool   `json:"aktualizuj_sam"`
@@ -165,6 +169,7 @@ const (
 	vTuck
 	vIdle
 	vCompact
+	vMini // malutka wyspa (tryb mini)
 	VPage
 	vBanner
 	vRing
@@ -247,6 +252,11 @@ type Island struct {
 	queue       []*Notif
 	banner      *Notif
 	oldBanner   *Notif
+	prevBanner  *Notif    // baner zastąpiony nowszym powiadomieniem (do przenikania)
+	Mods        int       // modyfikatory wciśnięte przy ostatnim zdarzeniu myszy (ModCtrl…), ustawia platforma
+	HotBusy     [HkN]bool // tego skrótu nie udało się zarejestrować (zajęty przez inny program)
+	miniNudge   int64     // kiedy kliknięto mini wyspę bez skrótu
+	KeyRec      bool      // okno ustawień nagrywa nowy skrót: globalne skróty są na ten czas wyłączone
 	bannerUntil int64
 	rep         *reply
 	dnotes      []*DiscordNote // zgłoszenia od samego Discorda
@@ -378,6 +388,10 @@ func NewIsland(p platform, cfg config) *Island {
 	is.rul.v = float32(is.Cfg.Timer.Set) / 60 * tickGap
 	is.Cfg.Look.fix()
 	is.Cfg.Water.fix()
+	is.Cfg.Keys.fix()
+	if is.Cfg.PageMode != pageStatic {
+		is.Cfg.PageMode = pageActive
+	}
 	is.fixTabs()
 	is.setTab = tabGeneral
 	is.lbl.kind = "label"
@@ -454,9 +468,15 @@ func (is *Island) pick() ViewKey {
 	near := is.Hover || (is.LeftAt > 0 && is.Now-is.LeftAt < 350)
 	_, lyr := is.lyricNow()
 	if a != actNone && (is.Cfg.Vis != visHidden || near || is.Now < is.volUntil || is.Now < is.peekUntil || a == actMedia && lyr) {
+		if is.Cfg.Mini {
+			return ViewKey{vMini, int64(a)}
+		}
 		return ViewKey{vCompact, int64(a)}
 	}
 	if near || is.Cfg.Vis == visAlways || (is.Cfg.Vis == visAuto && !is.Maximized && !is.Fullscreen) {
+		if is.Cfg.Mini {
+			return ViewKey{vMini, 0}
+		}
 		return ViewKey{vIdle, 0}
 	}
 	if is.Cfg.Vis == visAuto && !is.Fullscreen {
@@ -523,6 +543,9 @@ func (is *Island) baseSize(k ViewKey) (w, h, y, r float32) {
 			return w + 12, 38, y, 19
 		}
 		return w, 34, y, 17
+	case vMini:
+		w, h = is.miniSize(k.Sub)
+		return w, h, y, h / 2
 	case VPage:
 		return is.pageWidth(int(k.Sub)), is.fullH(int(k.Sub)), y, 34
 	case vBanner:
@@ -626,7 +649,7 @@ func (is *Island) Tick(t time.Time, dt float32) {
 	if is.dced != 0 && (!is.open || is.Cfg.Page != PgSettings || is.setTab != 2) {
 		is.endDiscordEdit()
 	}
-	if is.Cfg.HoverOpen && is.Hover && !is.open && is.banner == nil && is.ring == "" && now-is.hoverAt > 380 && is.hoverAt > 0 {
+	if is.Cfg.HoverOpen && !is.Cfg.Mini && is.Hover && !is.open && is.banner == nil && is.ring == "" && now-is.hoverAt > 380 && is.hoverAt > 0 {
 		is.Expand()
 	}
 
@@ -803,12 +826,44 @@ func (is *Island) AddNotif(n *Notif, pop bool) {
 		pop = false
 		n.Seen = n.Seen || is.appMuted(n) >= 0
 	}
+	if pop && is.replaceBanner(n) {
+		return
+	}
 	if pop {
 		if len(is.queue) >= 4 {
 			is.queue = is.queue[1:]
 		}
 		is.queue = append(is.queue, n)
 	}
+}
+
+// replaceBanner: nowe powiadomienie przyszło, zanim zniknęło poprzednie. Najnowsze od razu zajmuje
+// baner, a poprzednie zostaje w historii powiadomień. Nie podmieniamy alarmów, komunikatów wyspy
+// ani banera, na którym ktoś właśnie pisze odpowiedź.
+func (is *Island) replaceBanner(n *Notif) bool {
+	b := is.banner
+	if b == nil || n.Own || n.Sticky || b.Own || b.Sticky || b.Update != "" || b.Kind != "" || is.rep != nil || is.ring != "" {
+		return false
+	}
+	is.prevBanner = b
+	is.showBanner(n)
+	is.down = "" // wciśnięty przycisk dotyczył poprzedniej wiadomości
+	// starsze z kolejki są już w historii; pokazywanie ich po najnowszym tylko by myliło
+	is.queue = slices.DeleteFunc(is.queue, func(q *Notif) bool { return !q.Own && !q.Sticky })
+	if !is.Cfg.NoSound {
+		is.p.Ding()
+	}
+	return true
+}
+
+// bannerOf: powiadomienie pokazywane w widoku banera o tym numerze (także poprzednie, gdy oba się przenikają).
+func (is *Island) bannerOf(id int64) *Notif {
+	for _, n := range []*Notif{is.banner, is.prevBanner, is.oldBanner} {
+		if n != nil && n.ID == id {
+			return n
+		}
+	}
+	return is.oldBanner
 }
 
 // linkDiscord dopisuje do powiadomienia kanał, z którego naprawdę przyszło.
@@ -1293,7 +1348,20 @@ func (is *Island) Release() {
 	is.down = ""
 }
 
+// tryby rozwijania (Ustawienia → Ogólne)
+const (
+	pageActive = iota // jak dotąd: najpierw to, co się dzieje (muzyka, minutnik, stoper, nowe powiadomienia)
+	pageStatic        // zawsze ostatnio otwarta strona
+)
+
 func (is *Island) Expand() {
+	if is.Cfg.PageMode == pageStatic {
+		if !is.tabOn(is.Cfg.Page) && is.Cfg.Page != PgSettings {
+			is.Cfg.Page = is.homeTab()
+		}
+		is.openPage(is.Cfg.Page)
+		return
+	}
 	switch a, _ := is.activities(); a {
 	case actMedia:
 		is.Cfg.Page = PgMedia
@@ -1364,6 +1432,8 @@ func (is *Island) Click(id string, arg int) {
 		is.clickWeather(id, arg)
 	case "expand":
 		is.Expand()
+	case "mini":
+		is.clickMini()
 	case "bubble":
 		switch arg {
 		case actTimer:

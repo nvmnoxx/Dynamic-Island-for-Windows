@@ -288,7 +288,15 @@ func (a *app) winProc(h, msg, wp, lp uintptr) uintptr {
 			winapi.PSetCursor.Call(c)
 			return 1
 		}
-	case 0x100: // WM_KEYDOWN
+	case 0x100, 0x104: // WM_KEYDOWN, WM_SYSKEYDOWN (z Alt)
+		if r, ok := w.p.(widget.KeyRecorder); ok && r.Recording() { // nagrywanie skrótu: każdy klawisz z modyfikatorami
+			r.RecordKey(int(wp), focusMods())
+			w.changed()
+			return 0
+		}
+		if uint32(msg) == 0x104 {
+			break // Alt+F4 i menu okna działają jak zwykle
+		}
 		c, _, _ := winapi.PGetKeyState.Call(0x11)
 		l, _, _ := winapi.PGetKeyState.Call(0x12)
 		if w.p.Key(int(wp), c&0x8000 != 0 && l&0x8000 == 0) {

@@ -28,6 +28,12 @@ type Panel interface {
 	Done() bool                       // true: okno ma się zamknąć (np. „Zaczynamy”)
 }
 
+// KeyRecorder: panel, który nagrywa skrót, dostaje każdy klawisz razem z modyfikatorami (ModCtrl…), także z Alt.
+type KeyRecorder interface {
+	Recording() bool
+	RecordKey(vk, mods int)
+}
+
 // ui: strefy i mysz okna z panelem (jak is.zone na wyspie).
 type ui struct {
 	zones   []zone
@@ -501,6 +507,9 @@ func (sw *setWin) card(c *gfx.Canvas, x, y, w, h float32) {
 func (sw *setWin) Draw(c *gfx.Canvas) {
 	is := sw.is
 	is.Cfg.Look.Apply()
+	fam := gfx.Family // okno ustawień zawsze czcionką systemową; wyspa wraca do swojej
+	gfx.Family = gfx.FamSystem
+	defer func() { gfx.Family = fam }()
 	W, H := float32(c.W)/c.S, float32(c.H)/c.S
 	sw.h = H
 	sw.zones, sw.rows = sw.zones[:0], sw.rows[:0]
