@@ -116,3 +116,62 @@ func TestShelfSavedAsPaths(t *testing.T) {
 		t.Fatal("zapis", b)
 	}
 }
+
+// Upuszczone pliki spadają z góry jeden po drugim; strzałki przewijają półkę o całą stronę.
+func TestShelfAnim(t *testing.T) {
+	is, p := mk()
+	at := run(is, base, .5)
+	is.Mouse(0, 20)
+	var drop []string
+	for i := 0; i < 7; i++ {
+		drop = append(drop, fmt.Sprintf(`C:\tmp\f%d.png`, i))
+	}
+	is.ShelfDrop(drop)
+	if is.shelfAnim <= is.Now || is.Wait() != 0 {
+		t.Fatal("animacja trwa", is.shelfAnim-is.Now)
+	}
+	first, last := is.shelfIn[strings.ToLower(is.Cfg.Shelf[0].Path)], is.shelfIn[strings.ToLower(is.Cfg.Shelf[6].Path)]
+	if last-first != 6*shelfStep {
+		t.Fatal("kolejne pliki spadają po sobie", last-first)
+	}
+	at = run(is, at, 2)
+	if is.Now < is.shelfAnim {
+		t.Fatal("koniec animacji")
+	}
+	if m, ok := is.shelfMeta(`C:\tmp\f0.png`, false); !ok || m.Size == 0 {
+		t.Fatal("rozmiar z systemu", m)
+	}
+	frame(is, 1.5)
+	at = hit(t, is, at, "shelfnext", 1)
+	if is.sscroll != 3 { // 7 plików, widać 4: dalej najwyżej do 3
+		t.Fatal("strzałka w prawo", is.sscroll)
+	}
+	at = run(is, at, 1)
+	hit(t, is, at, "shelfprev", 0)
+	if is.sscroll != 0 {
+		t.Fatal("strzałka w lewo", is.sscroll)
+	}
+	_ = p
+}
+
+func TestFileKind(t *testing.T) {
+	for path, want := range map[string]string{
+		`C:\a\photo.JPG`: "image", `C:\a\song.mp3`: "note", `C:\a\clip.mkv`: "play", `C:\a\noext`: "file",
+	} {
+		if _, g, _ := fileKind(path, false); g != want {
+			t.Errorf("%s: %s", path, g)
+		}
+	}
+	if _, _, l := fileKind(`C:\a\report.pdf`, false); l != "PDF" {
+		t.Fatal(l)
+	}
+	if _, g, _ := fileKind(`C:\a\Projects`, true); g != "folder" {
+		t.Fatal(g)
+	}
+	if s := fmtSize(2_400_000); s != "2.4 MB" {
+		t.Fatal(s)
+	}
+	if s := fmtSize(860_000); s != "860 KB" {
+		t.Fatal(s)
+	}
+}

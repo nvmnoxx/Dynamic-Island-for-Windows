@@ -49,15 +49,23 @@ func (n *nop) Volume(seq int, d, a float32) { n.log = append(n.log, "vol") }
 func (n *nop) Focus(on bool) {
 	n.log = append(n.log, map[bool]string{true: "focus", false: "blur"}[on])
 }
-func (n *nop) Clipboard() string                          { return "wklejone\nżółć" }
-func (n *nop) ClipSeq() uint32                            { return n.clipN }
-func (n *nop) ClipText() (string, bool)                   { return n.clipS, n.clipS != "" && !n.clipHide }
-func (n *nop) SetClip(s string)                           { n.clipS, n.clipN = s, n.clipN+1; n.log = append(n.log, "clip:set") }
-func (n *nop) Calendar(u string)                          { n.calURL = u; n.log = append(n.log, "cal:fetch") }
-func (n *nop) ShelfOpen(p string)                         { n.log = append(n.log, "shelf:open:"+p) }
-func (n *nop) ShelfReveal(p string)                       { n.log = append(n.log, "shelf:reveal:"+p) }
-func (n *nop) ShelfCopy(p string)                         { n.log = append(n.log, "shelf:copy:"+p) }
-func (n *nop) ShelfExists(p string) bool                  { return !n.shelfGone[p] }
+func (n *nop) Clipboard() string        { return "wklejone\nżółć" }
+func (n *nop) ClipSeq() uint32          { return n.clipN }
+func (n *nop) ClipText() (string, bool) { return n.clipS, n.clipS != "" && !n.clipHide }
+func (n *nop) SetClip(s string)         { n.clipS, n.clipN = s, n.clipN+1; n.log = append(n.log, "clip:set") }
+func (n *nop) Calendar(u string)        { n.calURL = u; n.log = append(n.log, "cal:fetch") }
+func (n *nop) ShelfOpen(p string)       { n.log = append(n.log, "shelf:open:"+p) }
+func (n *nop) ShelfReveal(p string)     { n.log = append(n.log, "shelf:reveal:"+p) }
+func (n *nop) ShelfCopy(p string)       { n.log = append(n.log, "shelf:copy:"+p) }
+func (n *nop) ShelfInfo(p string) (int64, bool, bool) {
+	if n.shelfGone[p] {
+		return 0, false, false
+	}
+	if !strings.Contains(baseName(p), ".") {
+		return 0, true, true // podgląd: bez rozszerzenia to folder
+	}
+	return int64(len(p)) * 61331, false, true
+}
 func (n *nop) ReplyStart(x *Notif)                        { n.log = append(n.log, "rstart") }
 func (n *nop) ReplySend(x *Notif, t string)               { n.log = append(n.log, "rsend:"+t) }
 func (n *nop) ReplyCancel(x *Notif)                       { n.log = append(n.log, "rcancel") }

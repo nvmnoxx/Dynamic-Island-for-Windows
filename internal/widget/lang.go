@@ -299,4 +299,8 @@ var pl = map[string]string{
 	"Couldn't save the file.":        "Nie udało się zapisać pliku.",
 	"Themes exported.":               "Motywy wyeksportowane.",
 	"All files":                      "Wszystkie pliki",
+	"Drop files here":                "Upuść pliki tutaj",
+	"They stay where they are. Click a file to open it": "Zostają tam, gdzie są. Kliknij plik, żeby go otworzyć",
+	"Copied": "Skopiowano",
+	"Folder": "Folder",
 }

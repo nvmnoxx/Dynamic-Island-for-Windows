@@ -52,9 +52,13 @@ func (a *app) ShelfReveal(path string) {
 	}()
 }
 
-func (a *app) ShelfExists(path string) bool {
-	_, err := os.Stat(path)
-	return err == nil
+// ShelfInfo: rozmiar pliku i czy to folder (sam opis z systemu plików, bez czytania zawartości).
+func (a *app) ShelfInfo(path string) (int64, bool, bool) {
+	st, err := os.Stat(path)
+	if err != nil {
+		return 0, false, false
+	}
+	return st.Size(), st.IsDir(), true
 }
 
 // ShelfCopy wkłada plik do schowka jako listę plików (CF_HDROP), tak jak robi to Eksplorator przy Ctrl+C.

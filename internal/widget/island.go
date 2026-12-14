@@ -75,16 +75,16 @@ type platform interface {
 	Volume(seq int, delta, abs float32) // zmiana o delta albo ustawienie abs (gdy delta == 0); seq numeruje polecenia
 	Focus(on bool)                      // klawiatura dla wyspy / z powrotem dla poprzedniego okna
 	Clipboard() string
-	ClipSeq() uint32                   // numer zmiany schowka; rośnie przy każdym skopiowaniu
-	ClipText() (string, bool)          // tekst ze schowka; false = brak tekstu albo aplikacja prosi o pominięcie (np. menedżer haseł)
-	SetClip(text string)               // wkłada tekst do schowka
-	Calendar(url string)               // pobiera kalendarz ICS w tle; wynik wraca przez CalendarResult
-	ShelfOpen(path string)             // otwiera plik z półki
-	ShelfReveal(path string)           // pokazuje plik w Eksploratorze
-	ShelfCopy(path string)             // wkłada plik do schowka (Ctrl+V wkleja go w folderze, mailu, komunikatorze)
-	ShelfExists(path string) bool      // czy plik jeszcze jest na dysku
-	SaveFile(name string, data []byte) // okno „Zapisz jako”; wynik przez FileSaved
-	OpenFile()                         // okno „Otwórz” (plik z motywami); wynik przez FileOpened
+	ClipSeq() uint32                                       // numer zmiany schowka; rośnie przy każdym skopiowaniu
+	ClipText() (string, bool)                              // tekst ze schowka; false = brak tekstu albo aplikacja prosi o pominięcie (np. menedżer haseł)
+	SetClip(text string)                                   // wkłada tekst do schowka
+	Calendar(url string)                                   // pobiera kalendarz ICS w tle; wynik wraca przez CalendarResult
+	ShelfOpen(path string)                                 // otwiera plik z półki
+	ShelfReveal(path string)                               // pokazuje plik w Eksploratorze
+	ShelfCopy(path string)                                 // wkłada plik do schowka (Ctrl+V wkleja go w folderze, mailu, komunikatorze)
+	ShelfInfo(path string) (size int64, dir bool, ok bool) // rozmiar pliku i czy to folder; ok == false: nie ma go już na dysku
+	SaveFile(name string, data []byte)                     // okno „Zapisz jako”; wynik przez FileSaved
+	OpenFile()                                             // okno „Otwórz” (plik z motywami); wynik przez FileOpened
 	ReplyStart(n *Notif)
 	ReplySend(n *Notif, text string)
 	ReplyCancel(n *Notif)
@@ -317,8 +317,12 @@ type Island struct {
 	shelfChk                   int64           // kiedy ostatnio sprawdzano, czy pliki jeszcze są
 	shelfFlash                 string          // plik, który właśnie skopiowano do schowka
 	shelfFlashAt               int64
-	swOpen                     int  // kategoria, którą ma pokazać okno ustawień po otwarciu
-	wSet                       bool // na stronie wody zamiast wykresu widać ustawienia
+	shelfIn                    map[string]int64    // kiedy upuszczony plik zaczyna spadać na swoje miejsce
+	shelfAnim                  int64               // do kiedy trwa animacja upuszczania
+	shelfPos                   spring              // przewinięcie półki (w kafelkach ×100)
+	fileMeta                   map[string]fileMeta // rozmiary plików z półki (tylko w pamięci)
+	swOpen                     int                 // kategoria, którą ma pokazać okno ustawień po otwarciu
+	wSet                       bool                // na stronie wody zamiast wykresu widać ustawienia
 	wx                         *weather.Now
 	wxBusy, wxErr              bool
 	wxAsked                    int64
@@ -717,6 +721,7 @@ func (is *Island) Tick(t time.Time, dt float32) {
 		is.laps.To = min(float32(is.lapAt)*st, is.lapEnd(st))
 	}
 	is.laps.step(dt, 300, 32)
+	is.shelfPos.step(dt, 260, 30)
 	is.zoom.To, is.pos.To = is.Cfg.Look.Size*100, is.Cfg.Look.Pos*100
 	is.zoom.step(dt, 260, 30)
 	is.pos.step(dt, 200, 27)
@@ -760,7 +765,7 @@ func (is *Island) Wait() int {
 			return 0
 		}
 	}
-	if is.fade < .3 || is.dragging || is.titleMove {
+	if is.fade < .3 || is.dragging || is.titleMove || is.Now < is.shelfAnim || !is.shelfPos.Still() {
 		return 0
 	}
 	if is.ring != "" {
@@ -1427,7 +1432,7 @@ func (is *Island) Click(id string, arg int) {
 		is.clickTodo(id, arg)
 	case "wdrink", "wsnooze", "won", "wset", "wgoal", "wglass", "wevery", "wundo":
 		is.clickWater(id, arg)
-	case "shelfopen", "shelfreveal", "shelfcopy", "shelfdel", "shelfclear":
+	case "shelfopen", "shelfreveal", "shelfcopy", "shelfdel", "shelfclear", "shelfprev", "shelfnext":
 		is.clickShelf(id, arg)
 	case "calrefresh", "calsettings", "calopen":
 		is.clickCalendar(id, arg)
@@ -2123,9 +2128,9 @@ func (is *Island) wheelPage(d int) bool {
 				is.scroll = max(0, min(is.scroll-d, len(is.Notifs)-3))
 				return true
 			}
-		case "shelfopen", "shelfcopy", "shelfreveal", "shelfdel":
-			if n := len(is.Cfg.Shelf); n > shelfRows {
-				is.sscroll = max(0, min(is.sscroll-d, n-shelfRows))
+		case "shelfopen", "shelfcopy", "shelfreveal", "shelfdel", "shelfprev", "shelfnext":
+			if n := len(is.Cfg.Shelf); n > shelfVisible() {
+				is.sscroll = max(0, min(is.sscroll-d, n-shelfVisible()))
 				return true
 			}
 		case "callist":
