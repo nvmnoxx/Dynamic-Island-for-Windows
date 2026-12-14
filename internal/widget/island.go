@@ -57,8 +57,10 @@ type Notif struct {
 	Actions                   []string  // oryginalne przyciski dymka Windows
 	Glyph                     string    // ikona dla komunikatów wyspy
 	URI                       string
-	Update                    string // wersja, którą można zainstalować z tego banera
-	Kind                      string // własne banery z przyciskami: "water" (przypomnienie o wodzie)
+	Update                    string     // wersja, którą można zainstalować z tego banera
+	Kind                      string     // własne banery z przyciskami: "water" (przypomnienie o wodzie)
+	Media                     []*dcMedia // obrazki z wiadomości Discorda
+	Rich                      string     // treść z emotkami Discorda (znaki zastąpione obrazkami); "" = Body
 }
 
 type platform interface {
@@ -83,6 +85,7 @@ type platform interface {
 	ShelfReveal(path string)                               // pokazuje plik w Eksploratorze
 	ShelfCopy(path string)                                 // wkłada plik do schowka (Ctrl+V wkleja go w folderze, mailu, komunikatorze)
 	ShelfInfo(path string) (size int64, dir bool, ok bool) // rozmiar pliku i czy to folder; ok == false: nie ma go już na dysku
+	FetchMedia(url string)                                 // pobiera obrazek z Discorda w tle; wynik przez MediaDone
 	SaveFile(name string, data []byte)                     // okno „Zapisz jako”; wynik przez FileSaved
 	OpenFile()                                             // okno „Otwórz” (plik z motywami); wynik przez FileOpened
 	ReplyStart(n *Notif)
@@ -256,12 +259,15 @@ type Island struct {
 	queue       []*Notif
 	banner      *Notif
 	oldBanner   *Notif
-	prevBanner  *Notif    // baner zastąpiony nowszym powiadomieniem (do przenikania)
-	Mods        int       // modyfikatory wciśnięte przy ostatnim zdarzeniu myszy (ModCtrl…), ustawia platforma
-	HotBusy     [HkN]bool // tego skrótu nie udało się zarejestrować (zajęty przez inny program)
-	miniNudge   int64     // kiedy kliknięto mini wyspę bez skrótu
-	KeyRec      bool      // okno ustawień nagrywa nowy skrót: globalne skróty są na ten czas wyłączone
-	themeMsg    string    // wynik importu albo eksportu motywów (w oknie ustawień)
+	prevBanner  *Notif              // baner zastąpiony nowszym powiadomieniem (do przenikania)
+	Mods        int                 // modyfikatory wciśnięte przy ostatnim zdarzeniu myszy (ModCtrl…), ustawia platforma
+	HotBusy     [HkN]bool           // tego skrótu nie udało się zarejestrować (zajęty przez inny program)
+	miniNudge   int64               // kiedy kliknięto mini wyspę bez skrótu
+	KeyRec      bool                // okno ustawień nagrywa nowy skrót: globalne skróty są na ten czas wyłączone
+	themeMsg    string              // wynik importu albo eksportu motywów (w oknie ustawień)
+	dcPics      map[string]*dcMedia // obrazki i emotki z Discorda według adresu (tylko w pamięci)
+	dcRunes     map[rune]*dcMedia   // emotki według znaku w tekście
+	dcRune      int
 	bannerUntil int64
 	rep         *reply
 	dnotes      []*DiscordNote // zgłoszenia od samego Discorda
@@ -408,6 +414,7 @@ func NewIsland(p platform, cfg config) *Island {
 	is.Dc.state = "off"
 	is.Dc.id.kind, is.Dc.secret.kind = "id", "secret"
 	is.zoom.v, is.pos.v = is.Cfg.Look.Size*100, is.Cfg.Look.Pos*100
+	gfx.Inline = is.inlinePic // własne emotki Discorda w tekście
 	if is.Cfg.Look.Notch {
 		is.nt.v = 100
 	}
@@ -771,6 +778,9 @@ func (is *Island) Wait() int {
 	if is.ring != "" {
 		return 16
 	}
+	if b := is.banner; b != nil && is.Key.Kind == vBanner && b.animated(is) { // GIF albo animowana emotka
+		return 33
+	}
 	k := is.Key.Kind
 	if k == VHidden && !is.Hush() {
 		return 60 // czekamy na kursor przy górnej krawędzi
@@ -887,6 +897,9 @@ func (is *Island) linkDiscord(n *Notif) {
 		if !sameBody(n.Body, d.Body) {
 			n.Body = d.Body // widoczna treść zawsze należy do kanału, do którego pójdzie odpowiedź
 		}
+		if !is.IsMuted(n) {
+			is.attachMedia(n, d.Media, d.Emoji)
+		}
 	}
 }
 
@@ -919,6 +932,9 @@ func (is *Island) DiscordEvent(d DiscordNote) {
 	p.used = true
 	if count == 1 {
 		same.Body, same.Channel, same.Where = p.Body, p.Channel, p.Where
+		if !is.IsMuted(same) {
+			is.attachMedia(same, p.Media, p.Emoji)
+		}
 		return
 	}
 	n := &Notif{ID: is.freshID(), App: "com.squirrel.Discord.Discord", AppName: "Discord", Title: p.Title, Body: p.Body, At: is.Now,
@@ -927,6 +943,9 @@ func (is *Island) DiscordEvent(d DiscordNote) {
 		n.App = is.dcApp
 	}
 	p.n = n
+	if !is.IsMuted(n) {
+		is.attachMedia(n, p.Media, p.Emoji)
+	}
 	is.AddNotif(n, true)
 }
 

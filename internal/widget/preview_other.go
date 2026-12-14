@@ -32,6 +32,7 @@ type nop struct {
 	calURL    string          // ostatni adres kalendarza, o który pytano
 	shelfGone map[string]bool // pliki, których „nie ma już na dysku”
 	saved     []byte          // ostatnio „zapisany” plik (eksport motywów)
+	fetched   []string        // adresy obrazków, o które poproszono
 }
 
 func (n *nop) Media(c string, a int64)     { n.log = append(n.log, "media:"+c) }
@@ -81,6 +82,7 @@ func (n *nop) Window(name string)                         { n.log = append(n.log
 func (n *nop) Quit()                                      { n.log = append(n.log, "quit") }
 func (n *nop) SaveFile(name string, b []byte)             { n.log = append(n.log, "save:"+name); n.saved = b }
 func (n *nop) OpenFile()                                  { n.log = append(n.log, "open") }
+func (n *nop) FetchMedia(u string)                        { n.log = append(n.log, "fetch"); n.fetched = append(n.fetched, u) }
 
 func previewFonts() {
 	gfx.Fonts = &gfx.FontSet{Cache: map[gfx.GlyphKey]*gfx.Sprite{}, Picked: map[rune]*gfx.TTF{}}
@@ -464,6 +466,14 @@ func Preview() {
 		"16_pnotif":   func(is *Island) { list(is); page(is, pgNotif) },
 		"17_pnonotif": func(is *Island) { page(is, pgNotif) },
 		"18_paccess":  func(is *Island) { is.AccessBad = true; page(is, pgNotif) },
+		"2m_dcmedia": func(is *Island) {
+			media := []MediaRef{{URL: "https://cdn.discordapp.com/a/photo.png", Kind: mImage}, {URL: "https://cdn.discordapp.com/a/funny.gif", Kind: mGIF}}
+			emoji := []MediaRef{{URL: "https://cdn.discordapp.com/emojis/1.png", Kind: mEmoji, Name: "smile"}}
+			is.DiscordEvent(DiscordNote{Title: "Kuba", Body: "Look at this :smile: from the trip!", Channel: "C", Where: "Direct message", At: is.Now, Media: media, Emoji: emoji})
+			is.MediaDone(media[0].URL, samplePic(320, 200, 0), nil)
+			is.MediaDone(media[1].URL, samplePic(200, 200, 1), nil)
+			is.MediaDone(emoji[0].URL, sampleEmoji(), nil)
+		},
 		"20_banner": func(is *Island) {
 			is.AddNotif(nn(2, "Discord", "Kuba", "Are you in tonight at 8? We need one more player for the squad 🎮", 0), true)
 		},
@@ -952,6 +962,50 @@ func sampleEvents(now int64) []calendar.Event {
 		{Title: "Ola's birthday", Start: at.Add(30 * time.Hour), End: at.Add(54 * time.Hour), AllDay: true},
 		ev("Quarterly report", "", 50*time.Hour, 51*time.Hour),
 	}
+}
+
+// samplePic: obrazek do podglądu (krajobraz albo kolorowy kwadrat), przez prawdziwe dekodowanie PNG.
+func samplePic(w, h, kind int) *gfx.Picture {
+	m := image.NewRGBA(image.Rect(0, 0, w, h))
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			c := color.RGBA{uint8(90 + y*80/h), uint8(150 + y*60/h), 230, 255}
+			if kind == 1 {
+				c = color.RGBA{uint8(255 - x/2), uint8(120 + y/3), uint8(80 + x/2), 255}
+			}
+			if kind == 0 && float64(y) > float64(h)*.62+12*math.Sin(float64(x)/22) {
+				c = color.RGBA{40, uint8(110 + y/8), 70, 255}
+			}
+			if kind == 0 && math.Hypot(float64(x-w*3/4), float64(y-h/4)) < float64(h)/9 {
+				c = color.RGBA{255, 220, 120, 255}
+			}
+			m.Set(x, y, c)
+		}
+	}
+	var b bytes.Buffer
+	png.Encode(&b, m)
+	p, _ := gfx.DecodePicture(b.Bytes(), 400)
+	return p
+}
+
+// sampleEmoji: okrągła żółta buźka jako własna emotka.
+func sampleEmoji() *gfx.Picture {
+	m := image.NewNRGBA(image.Rect(0, 0, 48, 48))
+	for y := 0; y < 48; y++ {
+		for x := 0; x < 48; x++ {
+			d := math.Hypot(float64(x)-23.5, float64(y)-23.5)
+			switch {
+			case d < 22 && (math.Hypot(float64(x-16), float64(y-18)) < 3.5 || math.Hypot(float64(x-31), float64(y-18)) < 3.5 || d > 11 && d < 15 && y > 28):
+				m.Set(x, y, color.NRGBA{60, 40, 20, 255})
+			case d < 22:
+				m.Set(x, y, color.NRGBA{255, 204, 60, 255})
+			}
+		}
+	}
+	var b bytes.Buffer
+	png.Encode(&b, m)
+	p, _ := gfx.DecodePicture(b.Bytes(), 400)
+	return p
 }
 
 func sampleShelf() []shelfItem {

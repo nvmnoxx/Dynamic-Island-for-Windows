@@ -36,6 +36,7 @@ type DiscordCreds struct {
 // discordNote to powiadomienie zgłoszone przez samego Discorda.
 type DiscordNote struct {
 	Title, Body, Channel, Where string
+	Media, Emoji                []MediaRef // obrazki i własne emotki z wiadomości
 	At                          int64
 	used, paired                bool
 	n                           *Notif // powiadomienie utworzone z tego zgłoszenia
@@ -291,12 +292,14 @@ func (d *discordLink) session(c *DiscordCreds, ask bool) error {
 		}
 		if m != nil && m.Evt == "NOTIFICATION_CREATE" {
 			var e struct {
-				Channel string `json:"channel_id"`
-				Title   string `json:"title"`
-				Body    string `json:"body"`
+				Channel string          `json:"channel_id"`
+				Title   string          `json:"title"`
+				Body    string          `json:"body"`
+				Message json.RawMessage `json:"message"`
 			}
 			if json.Unmarshal(m.Data, &e) == nil && e.Channel != "" {
 				n := DiscordNote{Title: e.Title, Body: e.Body, Channel: e.Channel, At: time.Now().UnixMilli()}
+				n.Media, n.Emoji = parseDcMedia(e.Message)
 				n.Where = d.where(e.Channel)
 				d.Note(n)
 			}

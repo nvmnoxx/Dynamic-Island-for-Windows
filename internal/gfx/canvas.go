@@ -562,6 +562,10 @@ func Measure(s string, size float32, w int) float32 {
 		if Invisible(r) {
 			continue
 		}
+		if _, ok := inlineRune(r); ok {
+			x += inlineW(size) / size
+			continue
+		}
 		f, g, k := Fonts.find(r, w, ps)
 		x += float32(f.adv(g)) / float32(f.upem) * k
 	}
@@ -579,8 +583,12 @@ func Ellipsis(s string, size float32, w int, maxW float32) string {
 		if Invisible(r) {
 			continue
 		}
-		f, g, k := Fonts.find(r, w, ps)
-		x += float32(f.adv(g)) / float32(f.upem) * size * k
+		if _, ok := inlineRune(r); ok {
+			x += inlineW(size)
+		} else {
+			f, g, k := Fonts.find(r, w, ps)
+			x += float32(f.adv(g)) / float32(f.upem) * size * k
+		}
 		if x > maxW {
 			for i > 0 && s[i-1] == ' ' {
 				i--
@@ -600,6 +608,19 @@ func (c *Canvas) Text(x, y float32, s string, size float32, w int, al float32, c
 	ps := pickSize(s, size)
 	for _, r := range s {
 		if Invisible(r) {
+			continue
+		}
+		if p, ok := inlineRune(r); ok { // obrazek w tekście (własna emotka)
+			iw := inlineW(size)
+			lx := (X - c.Ox) / c.S
+			e := size * 1.15
+			if p != nil {
+				pw, ph := p.Fit(e, e)
+				c.Picture(p, AnimNow, lx+(iw-pw)/2, y-size*.9+(e-ph)/2, pw, ph, 2, alpha)
+			} else {
+				c.Rect(lx+(iw-e)/2, y-size*.9, e, e, 4, col, alpha*.15)
+			}
+			X += iw * c.S
 			continue
 		}
 		f, g, k := Fonts.find(r, w, ps)

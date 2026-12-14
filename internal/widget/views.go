@@ -90,6 +90,7 @@ func (is *Island) Draw(c *gfx.Canvas, px, py int) {
 	k := (20*(1-gfx.Clamp01(b))*gfx.Clamp01(b*4)*(1-gfx.Clamp01(is.glow.v/40)) + 3) * s
 	gl := gfx.Clamp01(is.glow.v / 100)
 	is.Cfg.Look.Apply()
+	gfx.AnimNow = is.Now
 	op := is.Cfg.Look.Opacity
 	br2, bg, bb := float32(bgCol.R)/255, float32(bgCol.G)/255, float32(bgCol.B)/255
 	sh := 24 * s
@@ -1284,7 +1285,10 @@ func (is *Island) pageNotif(c *gfx.Canvas) {
 		aw := gfx.Measure(ago, 11, gfx.Reg)
 		c.Text(pageW-48, y+22, ago, 11, gfx.Reg, 1, gray, 1)
 		c.Text(68, y+23, gfx.Ellipsis(tt, 13, gfx.Semi, pageW-48-68-aw-8), 13, gfx.Semi, 0, White, 1)
-		bd := n.Body
+		bd := n.text()
+		if bd == "" && len(n.shownMedia()) > 0 {
+			bd = Tr("Picture")
+		}
 		if bd == "" {
 			bd = n.AppName
 		}
@@ -1326,7 +1330,7 @@ func (is *Island) bannerBody(n *Notif) []string {
 	if n.Update != "" {
 		return is.updBannerBody(n)
 	}
-	return gfx.Wrap(n.Body, 13, gfx.Reg, pageW-72-22, 3)
+	return gfx.Wrap(n.text(), 13, gfx.Reg, pageW-72-22, 3)
 }
 
 func (is *Island) bannerH(n *Notif) float32 {
@@ -1337,7 +1341,7 @@ func (is *Island) bannerH(n *Notif) float32 {
 	if n.Title != "" {
 		h += 18
 	}
-	h += float32(len(is.bannerBody(n)))*17 + 12 + 34 + 14
+	h += float32(len(is.bannerBody(n)))*17 + 12 + 34 + 14 + mediaH(n)
 	return max(h, 124)
 }
 
@@ -1370,6 +1374,9 @@ func (is *Island) drawBanner(c *gfx.Canvas, n *Notif) {
 	for _, l := range is.bannerBody(n) {
 		c.Text(72, y, l, 13, gfx.Reg, 0, soft, 1)
 		y += 17
+	}
+	if mediaH(n) > 0 {
+		is.drawMedia(c, n, 72, y-6, pageW-20)
 	}
 	y = H - 14 - 34
 	type b struct {

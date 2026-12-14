@@ -301,6 +301,7 @@ var pl = map[string]string{
 	"All files":                      "Wszystkie pliki",
 	"Drop files here":                "Upuść pliki tutaj",
 	"They stay where they are. Click a file to open it": "Zostają tam, gdzie są. Kliknij plik, żeby go otworzyć",
-	"Copied": "Skopiowano",
-	"Folder": "Folder",
+	"Copied":  "Skopiowano",
+	"Folder":  "Folder",
+	"Picture": "Obrazek",
 }
