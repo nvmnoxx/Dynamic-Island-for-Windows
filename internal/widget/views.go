@@ -557,8 +557,11 @@ func (is *Island) drawPage(c *gfx.Canvas, p int, px, py int) {
 	is.zone(0, 0, W, H, "page", 0)
 	is.drawHeader(c, W)
 	// treść kończy się nad paskiem stron: przy zmianie wysokości i przesuwaniu stron pasek nigdy
-	// nie wchodzi na przyciski (7 px zapasu, tyle wystaje podświetlenie przycisku pod koniec treści)
-	if row := int((min(is.H.v, H)-is.navBottom()+7)*c.S + c.Oy); row < c.H {
+	// nie wchodzi na przyciski (7 px zapasu, tyle wystaje podświetlenie przycisku pod koniec treści).
+	// Granica idzie za animowaną wysokością wyspy (is.H.v), a nie za wysokością strony docelowej:
+	// inaczej przy przejściu na niższą stronę od razu skakała w górę i ucinała odjeżdżającą stronę
+	// wysoko nad paskiem, zanim wyspa zdążyła się zmniejszyć.
+	if row := int((is.H.v-is.navBottom()+7)*c.S + c.Oy); row < c.H {
 		c.ClipEnd = max(row, 0)*c.W + 1 // +1: zero znaczyłoby „bez przycięcia”
 	}
 	// za datą i godziną treść stron nie jest widoczna, a po bokach łagodnie wraca: przy przesuwaniu stron

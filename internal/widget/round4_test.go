@@ -152,3 +152,42 @@ func TestHotkeyNamesTranslated(t *testing.T) {
 		}
 	}
 }
+
+// TestSlideKeepsBottom: przy przejściu z wysokiej strony (nawyki) na niższą (stoper) odjeżdżająca strona
+// nie jest ucinana na wysokości strony docelowej, tylko przy animowanej dolnej krawędzi wyspy.
+// Wcześniej granica przycięcia od razu skakała na dół strony docelowej i ucinała karty w połowie.
+func TestSlideKeepsBottom(t *testing.T) {
+	is, _ := mk()
+	at := run(is, base, .5)
+	is.addHabit("Blender")
+	is.moveTab(pgHabit, 3) // zaraz za stoperem
+	is.Mouse(0, 20)
+	is.openPage(pgHabit)
+	at = run(is, at, 1.2)
+	if is.fullH(PgStop) > is.fullH(pgHabit)-60 {
+		t.Fatal("stoper ma być wyraźnie niższy", is.fullH(PgStop), is.fullH(pgHabit))
+	}
+	frame(is, 1) // kolory motywu liczą się przy rysowaniu
+	card := blend(habitPalette[0], bgCol, .82)
+	lowest := func() (int, int) { // najniższy wiersz z kolorem karty i ile takich punktów
+		c, _, _ := frame(is, 1)
+		row, n := -1, 0
+		for i := 0; i < len(c.Pix); i += 4 {
+			if c.Pix[i] == card.B && c.Pix[i+1] == card.G && c.Pix[i+2] == card.R {
+				row, n = i/4/c.W, n+1
+			}
+		}
+		return row, n
+	}
+	full, _ := lowest()
+	is.Click("nav", PgStop)
+	at = run(is, at, 1.0/60*2)
+	row, n := lowest()
+	if n == 0 {
+		t.Fatal("karta zniknęła za wcześnie")
+	}
+	if row < full-3 {
+		t.Fatalf("karta ucięta w trakcie przejścia: dół w wierszu %d zamiast %d (wysokość wyspy %.0f)", row, full, is.H.v)
+	}
+	_ = at
+}
