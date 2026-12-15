@@ -29,16 +29,123 @@ type fileMeta struct {
 }
 
 const (
-	shelfW     = 520 // szerokość strony
-	shelfMax   = 20
+	shelfMax   = 96
 	shelfEvery = 3000 // co ile ms sprawdzamy, czy pliki jeszcze są
-	shelfBoxY  = 48   // pole z plikami
-	shelfBoxH  = 128
-	shelfTileW = 104 // kafelek pliku
-	shelfArrow = 34  // miejsce na strzałkę z każdej strony
-	shelfFall  = 420 // ms: spadanie jednego pliku
-	shelfStep  = 80  // ms: odstęp między kolejnymi spadającymi plikami
+	shelfM     = 16   // margines pola z plikami od krawędzi wyspy, paska na górze i dołu: wszędzie taki sam
+	shelfArrow = 34   // miejsce na strzałkę z każdej strony
+	shelfFall  = 420  // ms: spadanie jednego pliku
+	shelfStep  = 80   // ms: odstęp między kolejnymi spadającymi plikami
+	maxRows    = 6    // siatka plików: najwięcej wierszy
+	maxCols    = 8    // i kolumn
 )
+
+// thumb: podgląd pliku zrobiony przez Windows (jak w Eksploratorze), tylko w pamięci.
+type thumb struct {
+	pic   *gfx.Picture
+	state int // mediaWait, mediaOK, mediaFail
+}
+
+// shelfGrid: wiersze i kolumny siatki plików (Ustawienia → Pliki), domyślnie 1×4.
+func (is *Island) shelfGrid() (rows, cols int) {
+	rows, cols = is.Cfg.ShelfRows, is.Cfg.ShelfCols
+	if rows < 1 || rows > maxRows {
+		rows = 1
+	}
+	if cols < 1 || cols > maxCols {
+		cols = 4
+	}
+	return
+}
+
+// setShelfGrid zmienia siatkę plików (wiersze 1–6, kolumny 1–8) i wraca na początek półki.
+func (is *Island) setShelfGrid(rows, cols int) {
+	is.Cfg.ShelfRows, is.Cfg.ShelfCols = min(max(rows, 1), maxRows), min(max(cols, 1), maxCols)
+	is.sscroll, is.shelfPos.v = 0, 0
+	is.p.Save()
+}
+
+// shelfCell: wielkość kafelka i podglądu; przy gęstszej siatce kafelki są mniejsze.
+func (is *Island) shelfCell() (w, h, thumb float32) {
+	rows, cols := is.shelfGrid()
+	w = 104
+	if cols > 4 {
+		w = 92
+	}
+	switch {
+	case rows == 1:
+		thumb = 60
+	case rows == 2:
+		thumb = 54
+	case rows <= 4:
+		thumb = 46
+	default:
+		thumb = 38
+	}
+	return w, thumb + 46, thumb // podgląd, nazwa i rozmiar bez pustego miejsca pod spodem
+}
+
+// shelfWidth: szerokość strony: marginesy, strzałki i kolumny kafelków.
+func (is *Island) shelfWidth() float32 {
+	_, cols := is.shelfGrid()
+	cw, _, _ := is.shelfCell()
+	return 2*shelfM + 2*shelfArrow + float32(cols)*cw
+}
+
+// shelfBox: pole z plikami we współrzędnych treści strony. Tytuł „Pliki” i „Usuń wszystko” stoją w linii
+// z datą i godziną, a pole zaczyna się shelfM pod nią; po bokach i nad paskiem stron też shelfM.
+func (is *Island) shelfBox() (x, y, w, h float32) {
+	rows, _ := is.shelfGrid()
+	_, ch, _ := is.shelfCell()
+	return shelfM, is.shelfLine() + 6 + shelfM, is.shelfWidth() - 2*shelfM, float32(rows) * ch
+}
+
+// shelfLine: linia bazowa tytułu we współrzędnych treści (ta sama co daty i godziny na górze).
+func (is *Island) shelfLine() float32 {
+	h, base := is.head()
+	if h == 0 {
+		return 26
+	}
+	return base - is.bodyY(pgShelf)
+}
+
+// shelfPer: tyle plików mieści się na jednym ekranie siatki.
+func (is *Island) shelfPer() int {
+	rows, cols := is.shelfGrid()
+	return rows * cols
+}
+
+// shelfUnit: o ile przewija kółko: w jednym wierszu o jeden plik, w siatce o cały ekran.
+func (is *Island) shelfUnit() int {
+	if rows, _ := is.shelfGrid(); rows == 1 {
+		return 1
+	}
+	return is.shelfPer()
+}
+
+// shelfMaxScroll: ostatnie możliwe przewinięcie.
+func (is *Island) shelfMaxScroll() int {
+	n, per := len(is.Cfg.Shelf), is.shelfPer()
+	if n <= per {
+		return 0
+	}
+	if is.shelfUnit() == 1 {
+		return n - per
+	}
+	return (n - 1) / per * per
+}
+
+// shelfTo: cel sprężyny przewijania: w jednym wierszu w plikach, w siatce w ekranach (×100).
+func (is *Island) shelfTo() float32 {
+	if is.shelfUnit() == 1 {
+		return float32(is.sscroll) * 100
+	}
+	return float32(is.sscroll/is.shelfPer()) * 100
+}
+
+// shelfScroll przewija półkę o d jednostek (plików albo ekranów).
+func (is *Island) shelfScroll(d int) {
+	is.sscroll = max(0, min(is.sscroll+d*is.shelfUnit(), is.shelfMaxScroll()))
+}
 
 // baseName: ostatni element ścieżki, z ukośnikiem zwykłym albo odwrotnym.
 func baseName(p string) string {
@@ -132,7 +239,7 @@ func (is *Island) tickShelf() {
 	}
 	if len(out) != len(is.Cfg.Shelf) {
 		is.Cfg.Shelf = out
-		is.sscroll = min(is.sscroll, max(0, len(out)-shelfVisible()))
+		is.sscroll = min(is.sscroll, is.shelfMaxScroll())
 		is.p.Save()
 	}
 }
@@ -145,8 +252,11 @@ func (is *Island) clickShelf(id string, arg int) {
 		is.p.Save()
 		return
 	case "shelfprev", "shelfnext":
-		d := map[string]int{"shelfprev": -1, "shelfnext": 1}[id] * shelfVisible()
-		is.sscroll = max(0, min(is.sscroll+d, len(l)-shelfVisible()))
+		d := map[string]int{"shelfprev": -1, "shelfnext": 1}[id]
+		if is.shelfUnit() == 1 {
+			d *= is.shelfPer()
+		}
+		is.shelfScroll(d)
 		return
 	}
 	if arg < 0 || arg >= len(l) {
@@ -162,15 +272,15 @@ func (is *Island) clickShelf(id string, arg int) {
 		is.shelfFlash, is.shelfFlashAt = l[arg].Path, is.Now+1400
 	case "shelfdel":
 		is.Cfg.Shelf = append(l[:arg:arg], l[arg+1:]...)
-		is.sscroll = max(0, min(is.sscroll, len(is.Cfg.Shelf)-shelfVisible()))
+		is.sscroll = min(is.sscroll, is.shelfMaxScroll())
 		is.p.Save()
 	}
 }
 
-// shelfVisible: tyle kafelków mieści się między strzałkami.
-func shelfVisible() int { return int((shelfW - 36 - 2*shelfArrow) / shelfTileW) }
-
-func (is *Island) shelfPageH() float32 { return shelfBoxY + shelfBoxH + 10 + 50 }
+func (is *Island) shelfPageH() float32 {
+	_, y, _, h := is.shelfBox()
+	return y + h + shelfM + 50
+}
 
 // fmtSize: rozmiar pliku po ludzku.
 func fmtSize(n int64) string {
@@ -281,72 +391,85 @@ func dashedRect(c *gfx.Canvas, x, y, w, h, r float32, col gfx.RGB, a float32) {
 
 func (is *Island) pageShelf(c *gfx.Canvas) {
 	l := is.Cfg.Shelf
-	W := float32(shelfW)
-	c.Text(22, 34, Tr("Files"), 14, gfx.Semi, 0, White, 1)
-	if len(l) > 0 { // wyczyść: czerwona pigułka po prawej
+	W := is.shelfWidth()
+	ly := is.shelfLine()
+	// w linii z datą i godziną: „Pliki” po lewej, „Usuń wszystko” po prawej
+	c.Text(shelfM+6, ly, Tr("Files"), 14, gfx.Semi, 0, White, 1)
+	if len(l) > 0 {
 		t := Tr("Clear all")
 		bw := gfx.Measure(t, 12, gfx.Semi) + 24
-		hot := is.zone(W-20-bw, 16, bw, 24, "shelfclear", 0)
-		c.Rect(W-20-bw, 16, bw, 24, 12, red, map[bool]float32{true: .32, false: .2}[hot])
-		c.Text(W-20-bw/2, 32.2, t, 12, gfx.Semi, .5, red, 1)
+		bx := W - shelfM - bw
+		hot := is.zone(bx, ly-16.5, bw, 24, "shelfclear", 0)
+		c.Rect(bx, ly-16.5, bw, 24, 12, red, map[bool]float32{true: .32, false: .2}[hot])
+		c.Text(bx+bw/2, ly-.3, t, 12, gfx.Semi, .5, red, 1)
 	}
-	bx, by, bw, bh := float32(18), float32(shelfBoxY), W-36, float32(shelfBoxH)
+	bx, by, bw, bh := is.shelfBox()
 	if len(l) == 0 {
 		dashedRect(c, bx, by, bw, bh, 18, White, .28)
-		cx := bx + bw/2
-		c.Icon("tray", cx, by+36, 26, White, .8)
-		c.Text(cx, by+78, Tr("Drop files here"), 15, gfx.Semi, .5, White, 1)
+		cx, cy := bx+bw/2, by+bh/2
+		c.Icon("tray", cx, cy-28, 26, White, .8)
+		c.Text(cx, cy+14, Tr("Drop files here"), 15, gfx.Semi, .5, White, 1)
 		sub := Tr("They stay where they are. Click a file to open it")
 		if is.Cfg.ShelfOff {
 			sub = Tr("Dropping files is turned off in Settings.")
 		}
-		c.Text(cx, by+98, gfx.Ellipsis(sub, 12, gfx.Reg, bw-30), 12, gfx.Reg, .5, gray, 1)
+		c.Text(cx, cy+34, gfx.Ellipsis(sub, 12, gfx.Reg, bw-30), 12, gfx.Reg, .5, gray, 1)
 		return
 	}
-	vis := shelfVisible()
-	is.sscroll = max(0, min(is.sscroll, len(l)-vis))
-	is.shelfPos.To = float32(is.sscroll) * 100
+	rows, cols := is.shelfGrid()
+	cw, ch, _ := is.shelfCell()
+	per := rows * cols
+	is.sscroll = max(0, min(is.sscroll, is.shelfMaxScroll()))
+	is.shelfPos.To = is.shelfTo()
 	pos := is.shelfPos.v / 100
 	cy := by + bh/2
-	// strzałki, gdy plików jest więcej, niż widać
-	for k, a := range []struct {
-		id, ic string
-		x      float32
-		ok     bool
-	}{{"shelfprev", "back", bx + 14, is.sscroll > 0}, {"shelfnext", "fwd", bx + bw - 14, is.sscroll+vis < len(l)}} {
-		if len(l) <= vis {
-			break
-		}
-		al := float32(.25)
-		if a.ok {
-			al = .8
-			if is.zone(a.x-15, cy-15, 30, 30, a.id, k) {
-				c.Circle(a.x, cy, 14, White, .18)
-				al = 1
-			} else {
-				c.Circle(a.x, cy, 14, White, .09)
+	// strzałki po obu stronach (miejsce na nie jest zawsze, więc marginesy są równe)
+	if len(l) > per {
+		for k, a := range []struct {
+			id, ic string
+			x      float32
+			ok     bool
+		}{{"shelfprev", "back", bx + shelfArrow/2, is.sscroll > 0}, {"shelfnext", "fwd", bx + bw - shelfArrow/2, is.sscroll < is.shelfMaxScroll()}} {
+			al := float32(.25)
+			if a.ok {
+				al = .8
+				if is.zone(a.x-15, cy-15, 30, 30, a.id, k) {
+					c.Circle(a.x, cy, 14, White, .18)
+					al = 1
+				} else {
+					c.Circle(a.x, cy, 14, White, .09)
+				}
 			}
+			c.Icon(a.ic, a.x, cy, 12, White, al)
 		}
-		c.Icon(a.ic, a.x, cy, 12, White, al)
 	}
 	x0 := bx + shelfArrow
-	area := float32(vis) * shelfTileW
-	x0 += (bw - 2*shelfArrow - area) / 2
-	c.FadeEdges(by-4, bh+8, x0, x0+area, 14, func() {
+	gw := float32(cols) * cw
+	c.FadeEdges(by-8, bh+16, x0, x0+gw, 12, func() {
 		for i, it := range l {
-			off := float32(i) - pos
-			if off <= -1 || off >= float32(vis) {
-				continue
+			var tx, ty float32
+			if rows == 1 {
+				off := float32(i) - pos
+				if off <= -1 || off >= float32(cols) {
+					continue
+				}
+				tx, ty = x0+off*cw, by
+			} else {
+				pg, k := i/per, i%per
+				off := float32(pg) - pos
+				if off <= -1 || off >= 1 {
+					continue
+				}
+				tx, ty = x0+off*gw+float32(k%cols)*cw, by+float32(k/cols)*ch
 			}
-			tx := x0 + off*shelfTileW
-			is.shelfTile(c, i, it.Path, tx, by+4)
+			is.shelfTile(c, i, it.Path, tx, ty)
 		}
 	})
 }
 
-// shelfTile: kafelek pliku: ikona, nazwa i rozmiar; po najechaniu przyciski kopiuj, pokaż i usuń.
+// shelfTile: kafelek pliku: podgląd (dla muzyki ikona), nazwa i rozmiar; po najechaniu kopiuj, pokaż i usuń.
 func (is *Island) shelfTile(c *gfx.Canvas, i int, path string, x, y float32) {
-	w := float32(shelfTileW)
+	w, h, ts := is.shelfCell()
 	al := c.Alpha
 	defer func() { c.Alpha = al }()
 	if at, ok := is.shelfIn[strings.ToLower(path)]; ok && is.Now < at+shelfFall { // spada z góry
@@ -356,15 +479,17 @@ func (is *Island) shelfTile(c *gfx.Canvas, i int, path string, x, y float32) {
 		y += -70*(1-e) + bounce*(1-e)
 		c.Alpha *= gfx.Clamp01(t * 2.5)
 	}
-	hot := is.zone(x+4, y, w-8, shelfBoxH-12, "shelfopen", i)
+	hot := is.zone(x+3, y, w-6, h-4, "shelfopen", i)
 	if hot {
-		c.Rect(x+4, y, w-8, shelfBoxH-12, 14, White, .07)
+		c.Rect(x+3, y, w-6, h-4, 14, White, .07)
 	}
 	m, ok := is.shelfMeta(path, false)
-	drawFileIcon(c, path, m.Dir, x+w/2, y+10, 52)
-	c.Text(x+w/2, y+82, gfx.Ellipsis(baseName(path), 12.5, gfx.Semi, w-14), 12.5, gfx.Semi, .5, White, 1)
+	is.drawPreview(c, path, m.Dir, x+w/2, y+6, ts)
+	ny := y + 6 + ts + 18
+	c.Text(x+w/2, ny, gfx.Ellipsis(baseName(path), 12.5, gfx.Semi, w-14), 12.5, gfx.Semi, .5, White, 1)
+	sy := ny + 16
 	if path == is.shelfFlash && is.Now < is.shelfFlashAt {
-		c.Text(x+w/2, y+99, Tr("Copied"), 11.5, gfx.Semi, .5, green, 1)
+		c.Text(x+w/2, sy, Tr("Copied"), 11.5, gfx.Semi, .5, green, 1)
 		return
 	}
 	// przyciski: strefy zawsze (leżą w kafelku), widać je po najechaniu
@@ -372,14 +497,14 @@ func (is *Island) shelfTile(c *gfx.Canvas, i int, path string, x, y float32) {
 	show := hot
 	for k, b := range bts {
 		cx := x + w/2 + float32(k-1)*26
-		if is.zone(cx-12, y+88, 24, 22, b.id, i) {
+		if is.zone(cx-12, sy-11, 24, 22, b.id, i) {
 			show = true
-			c.Circle(cx, y+99, 11, White, .2)
+			c.Circle(cx, sy-4, 11, White, .2)
 		}
 	}
 	if show {
 		for k, b := range bts {
-			c.Icon(b.ic, x+w/2+float32(k-1)*26, y+99, 11, White, .9)
+			c.Icon(b.ic, x+w/2+float32(k-1)*26, sy-4, 11, White, .9)
 		}
 		return
 	}
@@ -392,5 +517,52 @@ func (is *Island) shelfTile(c *gfx.Canvas, i int, path string, x, y float32) {
 	default:
 		sub = dirName(path)
 	}
-	c.Text(x+w/2, y+99, gfx.Ellipsis(sub, 11, gfx.Reg, w-14), 11, gfx.Reg, .5, gray, 1)
+	c.Text(x+w/2, sy, gfx.Ellipsis(sub, 11, gfx.Reg, w-14), 11, gfx.Reg, .5, gray, 1)
+}
+
+// audioFile: muzyka ma zawsze ikonę zamiast podglądu.
+func audioFile(path string) bool {
+	_, g, _ := fileKind(path, false)
+	return g == "note"
+}
+
+// drawPreview: podgląd pliku zrobiony przez Windows (zdjęcie, strona PDF, klatka filmu, folder);
+// zanim przyjdzie, a także dla muzyki, ikona typu.
+func (is *Island) drawPreview(c *gfx.Canvas, path string, dir bool, cx, y, sz float32) {
+	if !audioFile(path) {
+		if t := is.shelfThumb(path); t != nil && t.pic != nil {
+			w, h := t.pic.Fit(sz, sz)
+			c.Picture(t.pic, is.Now, cx-w/2, y+(sz-h)/2, w, h, min(10, sz*.18), 1)
+			return
+		}
+	}
+	drawFileIcon(c, path, dir, cx, y+sz*.07, sz*.86)
+}
+
+// shelfThumb: podgląd z pamięci; za pierwszym razem prosi system o jego zrobienie.
+func (is *Island) shelfThumb(path string) *thumb {
+	if is.thumbs == nil {
+		is.thumbs = map[string]*thumb{}
+	}
+	k := strings.ToLower(path)
+	if t := is.thumbs[k]; t != nil {
+		return t
+	}
+	t := &thumb{}
+	is.thumbs[k] = t
+	is.p.ShelfThumb(path)
+	return t
+}
+
+// ThumbDone: system zrobił podgląd pliku (albo nie umiał).
+func (is *Island) ThumbDone(path string, p *gfx.Picture) {
+	t := is.thumbs[strings.ToLower(path)]
+	if t == nil {
+		return
+	}
+	if p == nil {
+		t.state = mediaFail
+		return
+	}
+	t.pic, t.state = p, mediaOK
 }

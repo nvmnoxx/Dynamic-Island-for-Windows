@@ -265,7 +265,11 @@ const sizeBoost = 1.05
 
 func (is *Island) ZoomFor(screenH float32) float32 {
 	z := is.zoom.v / 100 * sizeBoost
-	return max(min(z, screenH/(maxFullH+is.top()+12)), .5)
+	need := float32(maxFullH)
+	if is.tabOn(pgShelf) { // gęsta siatka plików może być wyższa niż ustawienia
+		need = max(need, is.fullH(pgShelf))
+	}
+	return max(min(z, screenH/(need+is.top()+12)), .5)
 }
 
 // --- wpisywanie koloru ---

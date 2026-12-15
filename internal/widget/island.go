@@ -85,6 +85,7 @@ type platform interface {
 	ShelfReveal(path string)                               // pokazuje plik w Eksploratorze
 	ShelfCopy(path string)                                 // wkłada plik do schowka (Ctrl+V wkleja go w folderze, mailu, komunikatorze)
 	ShelfInfo(path string) (size int64, dir bool, ok bool) // rozmiar pliku i czy to folder; ok == false: nie ma go już na dysku
+	ShelfThumb(path string)                                // podgląd pliku od Windows w tle; wynik przez ThumbDone
 	FetchMedia(url string)                                 // pobiera obrazek z Discorda w tle; wynik przez MediaDone
 	SaveFile(name string, data []byte)                     // okno „Zapisz jako”; wynik przez FileSaved
 	OpenFile()                                             // okno „Otwórz” (plik z motywami); wynik przez FileOpened
@@ -152,9 +153,11 @@ type config struct {
 	ClipOn    bool         `json:"historia_schowka"` // zapamiętuj skopiowane teksty (tylko w pamięci)
 	Cal       calendar.Cfg `json:"kalendarz"`
 	Shelf     []shelfItem  `json:"polka"`
-	ShelfOff  bool         `json:"bez_polki"`  // nie przyjmuj upuszczanych plików
-	PageMode  int          `json:"tryb_stron"` // pageActive albo pageStatic: co otworzyć po rozwinięciu
-	Mini      bool         `json:"mini"`       // malutka wyspa, rozwijana tylko kliknięciem ze skrótem
+	ShelfOff  bool         `json:"bez_polki"`     // nie przyjmuj upuszczanych plików
+	ShelfRows int          `json:"polka_wiersze"` // siatka plików: wiersze (1–6)
+	ShelfCols int          `json:"polka_kolumny"` // i kolumny (1–8); 0: domyślnie 1×4
+	PageMode  int          `json:"tryb_stron"`    // pageActive albo pageStatic: co otworzyć po rozwinięciu
+	Mini      bool         `json:"mini"`          // malutka wyspa, rozwijana tylko kliknięciem ze skrótem
 	Keys      keys         `json:"skroty"`
 	Themes    []theme      `json:"motywy"`                // własne motywy
 	NoDcMedia bool         `json:"bez_obrazkow_discorda"` // nie pobieraj obrazków, GIF-ów i emotek z Discorda
@@ -327,6 +330,7 @@ type Island struct {
 	shelfAnim                  int64               // do kiedy trwa animacja upuszczania
 	shelfPos                   spring              // przewinięcie półki (w kafelkach ×100)
 	fileMeta                   map[string]fileMeta // rozmiary plików z półki (tylko w pamięci)
+	thumbs                     map[string]*thumb   // podglądy plików z półki (tylko w pamięci)
 	swOpen                     int                 // kategoria, którą ma pokazać okno ustawień po otwarciu
 	wSet                       bool                // na stronie wody zamiast wykresu widać ustawienia
 	wx                         *weather.Now
@@ -728,6 +732,7 @@ func (is *Island) Tick(t time.Time, dt float32) {
 		is.laps.To = min(float32(is.lapAt)*st, is.lapEnd(st))
 	}
 	is.laps.step(dt, 300, 32)
+	is.shelfPos.To = is.shelfTo()
 	is.shelfPos.step(dt, 260, 30)
 	is.zoom.To, is.pos.To = is.Cfg.Look.Size*100, is.Cfg.Look.Pos*100
 	is.zoom.step(dt, 260, 30)
@@ -2151,8 +2156,8 @@ func (is *Island) wheelPage(d int) bool {
 				return true
 			}
 		case "shelfopen", "shelfcopy", "shelfreveal", "shelfdel", "shelfprev", "shelfnext":
-			if n := len(is.Cfg.Shelf); n > shelfVisible() {
-				is.sscroll = max(0, min(is.sscroll-d, n-shelfVisible()))
+			if len(is.Cfg.Shelf) > is.shelfPer() {
+				is.shelfScroll(-d)
 				return true
 			}
 		case "callist":

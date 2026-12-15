@@ -51,6 +51,9 @@ var (
 	PGetOpenFileName = comdlg32.NewProc("GetOpenFileNameW")
 	PGetSaveFileName = comdlg32.NewProc("GetSaveFileNameW")
 	PScreenToClient  = User32.NewProc("ScreenToClient")
+	PSHCreateItem    = shell32.NewProc("SHCreateItemFromParsingName")
+	PGetDIBits       = Gdi32.NewProc("GetDIBits")
+	PGetObject       = Gdi32.NewProc("GetObjectW")
 	PSysMetricsDpi   = User32.NewProc("GetSystemMetricsForDpi")
 
 	PRegisterClassEx   = User32.NewProc("RegisterClassExW")

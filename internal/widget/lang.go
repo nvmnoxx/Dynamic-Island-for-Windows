@@ -321,4 +321,9 @@ var pl = map[string]string{
 	"Horizontal":   "Poziomy",
 	"Diagonal":     "Ukośny",
 	"Second color": "Drugi kolor",
+	"Grid":         "Siatka",
+	"Rows":         "Wiersze",
+	"Columns":      "Kolumny",
+	"1 × 4 by default, up to 6 × 8. More files than fit: scroll with the wheel or the arrows.":                                                                                                                            "Domyślnie 1 × 4, najwyżej 6 × 8. Gdy plików jest więcej, przewijaj kółkiem albo strzałkami.",
+	"Files stay where they are. The shelf remembers only their location, and files that disappear from the disk are removed from the list. Previews are made by Windows, like in File Explorer, and kept in memory only.": "Pliki zostają tam, gdzie są. Półka zapamiętuje tylko ich lokalizację, a pliki, które znikną z dysku, schodzą z listy. Podglądy robi Windows, jak w Eksploratorze plików, i są trzymane tylko w pamięci.",
 }

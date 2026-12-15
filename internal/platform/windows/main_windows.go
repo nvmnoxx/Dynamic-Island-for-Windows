@@ -60,6 +60,7 @@ type app struct {
 	panelProc uintptr
 	hot       [widget.HkN]widget.Hotkey // zarejestrowane globalne skróty
 	hotSet    bool
+	thumbOnce sync.Once // wątek podglądów plików
 }
 
 var A app

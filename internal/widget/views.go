@@ -508,7 +508,7 @@ func (is *Island) pageWidth(p int) float32 {
 	case p == PgMedia && is.lyricsShown():
 		return pageW + lyrW
 	case p == pgShelf:
-		return shelfW
+		return is.shelfWidth()
 	case p == pgCal:
 		return calW
 	case p == pgClip:

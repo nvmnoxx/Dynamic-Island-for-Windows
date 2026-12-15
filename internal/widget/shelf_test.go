@@ -74,7 +74,7 @@ func TestShelfPage(t *testing.T) {
 	is.ShelfDrop([]string{`C:\Users\Ola\one.txt`, `C:\Users\Ola\two.txt`, `C:\Users\Ola\three.txt`})
 	at = run(is, at, 1)
 	frame(is, 1.5)
-	if is.W.v != shelfW {
+	if is.W.v != is.shelfWidth() {
 		t.Fatal("szerokość", is.W.v)
 	}
 	// lista: three, two, one
@@ -147,11 +147,59 @@ func TestShelfAnim(t *testing.T) {
 		t.Fatal("strzałka w prawo", is.sscroll)
 	}
 	at = run(is, at, 1)
-	hit(t, is, at, "shelfprev", 0)
+	at = hit(t, is, at, "shelfprev", 0)
 	if is.sscroll != 0 {
 		t.Fatal("strzałka w lewo", is.sscroll)
 	}
-	_ = p
+	// podglądy: Windows robi je dla wszystkiego poza muzyką
+	if len(p.thumbs) == 0 {
+		t.Fatal("prośba o podgląd")
+	}
+	is.ThumbDone(p.thumbs[0], samplePic(80, 60, 0))
+	if th := is.shelfThumb(p.thumbs[0]); th.pic == nil || th.state != mediaOK {
+		t.Fatal("podgląd")
+	}
+	// siatka 2×3: przewijanie całymi ekranami
+	is.Cfg.ShelfRows, is.Cfg.ShelfCols = 2, 3
+	at = run(is, at, 1)
+	frame(is, 1.5)
+	if is.shelfPer() != 6 || is.shelfMaxScroll() != 6 || is.W.v != is.shelfWidth() {
+		t.Fatal("siatka", is.shelfPer(), is.shelfMaxScroll(), is.W.v)
+	}
+	n := 0
+	for _, z := range is.zones {
+		if z.id == "shelfopen" {
+			n++
+		}
+	}
+	if n != 6 {
+		t.Fatal("widoczne kafelki", n)
+	}
+	at = hit(t, is, at, "shelfnext", 1)
+	if is.sscroll != 6 {
+		t.Fatal("następny ekran", is.sscroll)
+	}
+	_ = at
+}
+
+// Marginesy pola z plikami są wszędzie równe: od boków wyspy, od linii z datą i od dołu nad paskiem stron.
+func TestShelfMargins(t *testing.T) {
+	is, _ := mk()
+	at := run(is, base, .5)
+	is.Mouse(0, 20)
+	is.ShelfDrop([]string{`C:	mp.png`})
+	run(is, at, 2)
+	x, y, w, h := is.shelfBox()
+	W := is.shelfWidth()
+	if x != shelfM || W-(x+w) != shelfM {
+		t.Fatal("boki", x, W-(x+w))
+	}
+	_, base := is.head()
+	top := is.bodyY(pgShelf) + y - (base + 6) // od dołu linii z datą
+	bottom := is.fullH(pgShelf) - is.navBottom() - (is.bodyY(pgShelf) + y + h)
+	if top != shelfM || bottom != shelfM {
+		t.Fatal("góra i dół", top, bottom)
+	}
 }
 
 func TestFileKind(t *testing.T) {

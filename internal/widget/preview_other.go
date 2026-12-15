@@ -33,6 +33,7 @@ type nop struct {
 	shelfGone map[string]bool // pliki, których „nie ma już na dysku”
 	saved     []byte          // ostatnio „zapisany” plik (eksport motywów)
 	fetched   []string        // adresy obrazków, o które poproszono
+	thumbs    []string        // pliki, o których podgląd poproszono
 }
 
 func (n *nop) Media(c string, a int64)     { n.log = append(n.log, "media:"+c) }
@@ -58,6 +59,7 @@ func (n *nop) Calendar(u string)        { n.calURL = u; n.log = append(n.log, "c
 func (n *nop) ShelfOpen(p string)       { n.log = append(n.log, "shelf:open:"+p) }
 func (n *nop) ShelfReveal(p string)     { n.log = append(n.log, "shelf:reveal:"+p) }
 func (n *nop) ShelfCopy(p string)       { n.log = append(n.log, "shelf:copy:"+p) }
+func (n *nop) ShelfThumb(p string)      { n.thumbs = append(n.thumbs, p) }
 func (n *nop) ShelfInfo(p string) (int64, bool, bool) {
 	if n.shelfGone[p] {
 		return 0, false, false
@@ -341,6 +343,14 @@ func Preview() {
 		"1x_shelf": func(is *Island) {
 			is.Cfg.Shelf = sampleShelf()
 			is.setTabOn(pgShelf, true)
+			sampleThumbs(is)
+			page(is, pgShelf)
+		},
+		"1z_shelfgrid": func(is *Island) {
+			is.Cfg.Shelf = append(sampleShelf(), sampleShelf()...)
+			is.Cfg.ShelfRows, is.Cfg.ShelfCols = 2, 5
+			is.setTabOn(pgShelf, true)
+			sampleThumbs(is)
 			page(is, pgShelf)
 		},
 		"1y_shelfempty": func(is *Island) { page(is, pgShelf) },
@@ -781,6 +791,7 @@ func Preview() {
 			sw.click(zone{id: "swtheme", arg: themeSave})
 		}),
 		"sj_setthemeslight": sec(secThemes, func(is *Island, sw *setWin) { is.applyTheme(builtinThemes[4]) }),
+		"sk_setfiles":       sec(secShelf, func(is *Island, sw *setWin) { is.Cfg.ShelfRows, is.Cfg.ShelfCols = 2, 5 }),
 		"w1_welcome":        func(is *Island) Panel { is.prevVer = "1.3"; return NewWelcome(is) },
 		"w2_welcome":        func(is *Island) Panel { w := NewWelcome(is); w.page = 1; return w },
 		"w3_welcome":        func(is *Island) Panel { is.prevVer = ""; return NewWelcome(is) },
@@ -1009,6 +1020,40 @@ func sampleEmoji() *gfx.Picture {
 	png.Encode(&b, m)
 	p, _ := gfx.DecodePicture(b.Bytes(), 400)
 	return p
+}
+
+// sampleThumbs: podglądy plików z półki jak od Windows (zdjęcia, strona dokumentu); muzyka zostaje z ikoną.
+func sampleThumbs(is *Island) {
+	for i, it := range is.Cfg.Shelf {
+		if audioFile(it.Path) {
+			continue
+		}
+		is.shelfThumb(it.Path)
+		switch strings.ToLower(it.Path[strings.LastIndexByte(it.Path, '.')+1:]) {
+		case "jpg", "png":
+			is.ThumbDone(it.Path, samplePic(160, 110+i%2*30, 0))
+		default:
+			is.ThumbDone(it.Path, samplePage())
+		}
+	}
+}
+
+// samplePage: podgląd dokumentu: biała strona z liniami tekstu.
+func samplePage() *gfx.Picture {
+	m := image.NewRGBA(image.Rect(0, 0, 113, 160))
+	for y := 0; y < 160; y++ {
+		for x := 0; x < 113; x++ {
+			c := color.RGBA{250, 250, 250, 255}
+			if x > 12 && x < 100 && y > 14 && (y-14)%12 < 3 && !(y > 100 && x > 70) {
+				c = color.RGBA{150, 155, 165, 255}
+			}
+			if y < 10 {
+				c = color.RGBA{60, 110, 200, 255}
+			}
+			m.Set(x, y, c)
+		}
+	}
+	return gfx.NewPicture(m, 160)
 }
 
 func sampleShelf() []shelfItem {

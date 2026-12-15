@@ -6,6 +6,7 @@ package widget
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -487,11 +488,16 @@ func (sw *setWin) sections() []ssec {
 	}}
 
 	// półka na pliki
+	sr, sc := is.shelfGrid()
 	out[secShelf] = ssec{name: Tr("Files"), icon: "tray", groups: []sgroup{
 		{rows: []srow{
 			tog(Tr("Accept dropped files"), Tr("Drop files on the island to keep them on the shelf"), !cfg.ShelfOff, func(int) { is.Cfg.ShelfOff = !is.Cfg.ShelfOff; is.p.Save() }),
 			{kind: rButton, title: Tr("Files on the shelf"), desc: fmt.Sprintf(Tr("%d files"), len(cfg.Shelf)), val: Tr("Clear all"), dim: len(cfg.Shelf) == 0, act: click("shelfclear", 0)},
-		}, note: Tr("Files stay where they are. The shelf remembers only their location, and files that disappear from the disk are removed from the list.")},
+		}, note: Tr("Files stay where they are. The shelf remembers only their location, and files that disappear from the disk are removed from the list. Previews are made by Windows, like in File Explorer, and kept in memory only.")},
+		{title: Tr("Grid"), rows: []srow{
+			{kind: rStep, title: Tr("Rows"), val: strconv.Itoa(sr), act: func(s int) { is.setShelfGrid(sr+s*2-3, sc) }},
+			{kind: rStep, title: Tr("Columns"), val: strconv.Itoa(sc), act: func(s int) { is.setShelfGrid(sr, sc+s*2-3) }},
+		}, note: Tr("1 × 4 by default, up to 6 × 8. More files than fit: scroll with the wheel or the arrows.")},
 	}}
 
 	// Discord

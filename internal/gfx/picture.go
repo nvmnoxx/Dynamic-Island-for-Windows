@@ -49,6 +49,15 @@ func DecodePicture(b []byte, maxSide int) (*Picture, error) {
 	return &Picture{Frames: []*image.NRGBA{f}, Delays: []int{0}, W: f.Rect.Dx(), H: f.Rect.Dy()}, nil
 }
 
+// NewPicture: nieruchomy obraz zmniejszony tak, żeby dłuższy bok miał najwyżej maxSide.
+func NewPicture(m image.Image, maxSide int) *Picture {
+	if b := m.Bounds(); b.Dx() < 1 || b.Dy() < 1 {
+		return nil
+	}
+	f := shrink(m, maxSide)
+	return &Picture{Frames: []*image.NRGBA{f}, Delays: []int{0}, W: f.Rect.Dx(), H: f.Rect.Dy()}
+}
+
 // decodeGIF składa klatki GIF-a (z ich sposobem usuwania) w pełne obrazy.
 func decodeGIF(b []byte, maxSide int) (*Picture, error) {
 	g, err := gif.DecodeAll(bytes.NewReader(b))
