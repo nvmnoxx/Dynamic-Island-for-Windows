@@ -16,7 +16,7 @@ type feature struct {
 var whatsNew = []feature{
 	{"perf", "Four new pages", "Time zones, habits, calories and performance", gfx.RGB{R: 48, G: 209, B: 88}},
 	{"theme", "Themes and a new settings window", "Ready themes, gradients, import and export", gfx.RGB{R: 191, G: 90, B: 242}},
-	{"keys", "Mini island and shortcuts", "Ctrl + click expands it; global keys", gfx.RGB{R: 10, G: 132, B: 255}},
+	{"keys", "Mini island and shortcuts", "Keys or mouse buttons show the island", gfx.RGB{R: 10, G: 132, B: 255}},
 	{"chat", "Pictures from Discord", "Images, GIFs and server emoji in notifications", gfx.RGB{R: 88, G: 101, B: 242}},
 	{"calendar", "New Files, Calendar and Weather", "Drag files out of the island, compact layouts", gfx.RGB{R: 255, G: 159, B: 10}},
 	{"pages", "Fonts and page mode", "Nothing or Space Mono; open the last page", gfx.RGB{R: 255, G: 55, B: 95}},

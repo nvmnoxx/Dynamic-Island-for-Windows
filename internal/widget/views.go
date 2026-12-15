@@ -747,25 +747,27 @@ func (is *Island) drawBattery(c *gfx.Canvas, cx, cy, r float32) {
 	}
 }
 
+// navPos: położenie podświetlenia na pasku stron (numer w kolejności ikon, ułamkowy w trakcie przesuwania),
+// żeby tło aktywnej ikony i długa kropka jechały razem z treścią zamiast przeskakiwać na koniec.
+func (is *Island) navPos(nav []int) float32 {
+	return max(0, min(is.slide.v/100, float32(len(nav)-1)))
+}
+
 // drawNav: kropki stron, zawsze widoczne. Bieżąca strona to kreska; kliknięcie kropki przełącza stronę. Kropka minutnika, stopera i alarmu świeci, gdy coś działa,
-// a powiadomień, gdy są nowe.
+// a powiadomień, gdy są nowe. Kreska przesuwa się płynnie razem z treścią (navPos).
 func (is *Island) drawNav(c *gfx.Canvas, p int, W, cy float32) {
 	nav := is.navPages()
 	const dot, line, gap = 6, 20, 7
+	pos := is.navPos(nav)
 	total := float32(len(nav)-1)*(dot+gap) + line
 	x := W/2 - total/2
-	for _, i := range nav {
-		w := float32(dot)
-		if i == p {
-			w = line
-		}
+	for k, i := range nav {
+		f := gfx.Clamp01(1 - abs(float32(k)-pos)) // jak bardzo ta kropka jest teraz kreską
+		w := dot + (line-dot)*f
 		on := is.zone(x-gap/2, cy-12, w+gap, 24, "nav", i)
-		col, al := White, float32(.32)
-		switch {
-		case i == p:
-			al = 1
-		case on:
-			al = .7
+		col, al := White, .32+.68*f
+		if on {
+			al = max(al, .7)
 		}
 		if i != p && ((i == PgTimer && is.Cfg.Timer.active()) || (i == PgStop && is.Cfg.Stop.running()) || (i == pgAlarm && is.alarmOn())) {
 			col, al = orange, max(al, .9)
@@ -779,21 +781,24 @@ func (is *Island) drawNav(c *gfx.Canvas, p int, W, cy float32) {
 }
 
 // drawNavIcons: ikony stron na dole wyspy, zawsze widoczne. Ikona minutnika, stopera i alarmu świeci,
-// gdy coś działa, a przy powiadomieniach czerwona kropka mówi o nowych.
+// gdy coś działa, a przy powiadomieniach czerwona kropka mówi o nowych. Tło bieżącej ikony jedzie
+// razem z treścią (navPos).
 func (is *Island) drawNavIcons(c *gfx.Canvas, p int, W, cy float32) {
 	nav := is.navPages()
 	const step = 32
 	x0 := W/2 - float32(len(nav)-1)*step/2
+	pos := is.navPos(nav)
+	c.Circle(x0+pos*step, cy, 15, White, .16)
 	for k, i := range nav {
 		ic := tabIcons[i]
 		cx := x0 + float32(k)*step
 		hot := is.zone(cx-16, cy-17, step, 34, "nav", i)
-		on := i == p
-		if on || hot {
-			c.Circle(cx, cy, 15, White, map[bool]float32{true: .16, false: .08}[on])
+		f := gfx.Clamp01(1 - abs(float32(k)-pos))
+		if hot && i != p {
+			c.Circle(cx, cy, 15, White, .08*(1-f))
 		}
-		col, al := White, float32(.55)
-		if on || hot {
+		col, al := White, .55+.45*f
+		if hot {
 			al = 1
 		}
 		if (i == PgTimer && is.Cfg.Timer.active()) || (i == PgStop && is.Cfg.Stop.running()) || (i == pgAlarm && is.alarmOn()) {
@@ -803,7 +808,7 @@ func (is *Island) drawNavIcons(c *gfx.Canvas, p int, W, cy float32) {
 			ic = "belloff"
 		}
 		c.Icon(ic, cx, cy, 17, col, al)
-		if i == pgNotif && !on && is.unseen() > 0 {
+		if i == pgNotif && i != p && is.unseen() > 0 {
 			c.Circle(cx+7, cy-7, 3.4, red, 1)
 		}
 	}

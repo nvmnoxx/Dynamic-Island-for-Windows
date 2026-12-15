@@ -128,6 +128,7 @@ const (
 	rField // pole tekstowe
 	rPick  // klikany wiersz, np. wynik wyszukiwania
 	rKey   // skrót klawiszy: przycisk do nagrania i kasowanie
+	rIcons // wybór ikony: opts to nazwy ikon, sel wybrana
 )
 
 type srow struct {
@@ -357,14 +358,14 @@ func (sw *setWin) sections() []ssec {
 		}
 		return 0
 	}
-	hot := sgroup{title: Tr("Global shortcuts"), note: Tr("They work everywhere in Windows. The program doesn't track your keyboard: Windows reports only the combinations set here. Use Ctrl, Alt or Win with a key, or F1–F24 alone.")}
+	hot := sgroup{title: Tr("Global shortcuts"), note: Tr("They work everywhere in Windows. The program doesn't track your keyboard: Windows reports only the combinations set here. Use Ctrl, Alt or Win with a key, F1–F24 alone, or a mouse button: the middle one with Ctrl, Alt or Win, the side buttons 4 and 5 also alone (then Windows tells the program only about mouse buttons).")}
 	for i := range cfg.Keys.Hot {
 		h := cfg.Keys.Hot[i]
 		r := srow{kind: rKey, icon: hkIcons[i], title: Tr(hkNames[i]), val: HotkeyName(h), on: h.VK != 0, accent: sw.rec == i,
 			act: func(sub int) { sw.keyAct(i, sub) }}
 		switch {
 		case sw.rec == i:
-			r.val, r.desc = Tr("Press keys…"), Tr("Esc cancels, Backspace clears")
+			r.val, r.desc = Tr("Press keys…"), Tr("Keys or a mouse button; Esc cancels, Backspace clears")
 			if sw.recMsg != "" {
 				r.desc, r.warn = sw.recMsg, true
 			}
@@ -372,6 +373,11 @@ func (sw *setWin) sections() []ssec {
 			r.desc, r.warn = Tr("Taken by another program"), true
 		}
 		hot.rows = append(hot.rows, r)
+	}
+	if cfg.Keys.Hot[HkToggle].VK != 0 { // tylko z ustawionym skrótem rozwijania, inaczej wyspy nie dałoby się otworzyć
+		hot.rows = append(hot.rows, srow{kind: rToggle, title: Tr("Only the shortcut shows the island"),
+			desc: Tr("The island ignores the mouse until you press the shortcut; clicks go through it"),
+			on:   cfg.Keys.OnlyKey, act: func(int) { is.Cfg.Keys.OnlyKey = !is.Cfg.Keys.OnlyKey; is.p.Save() }})
 	}
 	out[secKeys] = ssec{name: Tr("Shortcuts"), icon: "keys", groups: []sgroup{
 		{title: Tr("Mouse"), rows: []srow{
@@ -674,7 +680,7 @@ func (sw *setWin) RecordKey(vk, mods int) {
 	}
 	h := Hotkey{mods, vk}
 	if !ValidHotkey(h) {
-		sw.recMsg = Tr("Use Ctrl, Alt or Win with a key, or F1–F24 alone")
+		sw.recMsg = Tr("Use Ctrl, Alt or Win with a key, F1–F24 alone, or mouse button 4 or 5")
 		return
 	}
 	k := &sw.is.Cfg.Keys

@@ -315,6 +315,8 @@ func ctrlW(r *srow, w float32) float32 {
 		return btnW(r.val)
 	case rColors:
 		return float32(len(r.colors)) * 28
+	case rIcons:
+		return float32(len(r.opts)) * 30
 	case rInfo:
 		return min(gfx.Measure(r.val, 13, gfx.Reg), w*.55)
 	case rTab:
@@ -579,6 +581,18 @@ func (sw *setWin) row(c *gfx.Canvas, r *srow, x, y, w, h float32) {
 		}
 		c.Rect(bx, cy-14, bw, 28, 8, White, map[bool]float32{true: .16, false: .09}[hot])
 		c.Text(bx+bw/2, cy+4.4, r.val, 12.5, gfx.Semi, .5, White, map[bool]float32{true: 1, false: .55}[r.on])
+	case rIcons:
+		for i, ic := range r.opts {
+			cx := R - float32(len(r.opts)-i)*30 + 15
+			hot := sw.zone(cx-14, cy-14, 28, 28, "swrow", arg|i)
+			switch {
+			case i == r.sel:
+				c.Circle(cx, cy, 14, White, .16)
+			case hot:
+				c.Circle(cx, cy, 14, White, .08)
+			}
+			c.Icon(ic, cx, cy, 16, White, map[bool]float32{true: 1, false: .6}[i == r.sel || hot])
+		}
 	case rInfo:
 		c.Text(R, cy+4.6, gfx.Ellipsis(r.val, 13, gfx.Reg, w*.55), 13, gfx.Reg, 1, gray, 1)
 	case rTab:

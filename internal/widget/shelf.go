@@ -355,38 +355,9 @@ func drawFileIcon(c *gfx.Canvas, path string, dir bool, cx, y, sz float32) {
 	c.Text(cx, y+sz/2+5, label, map[bool]float32{true: 13, false: 11.5}[len(label) <= 3], gfx.Bold, .5, fg, 1)
 }
 
-// dashedRect: zaokrąglona ramka z kresek (pole „Upuść pliki tutaj”).
+// dashedRect: zaokrąglona ramka z równych kresek (pole „Upuść pliki tutaj”).
 func dashedRect(c *gfx.Canvas, x, y, w, h, r float32, col gfx.RGB, a float32) {
-	const dash, gap, th = 7, 5, 1.6
-	line := func(x0, y0, l float32, horiz bool) {
-		n := int((l + gap) / (dash + gap))
-		if n < 1 {
-			return
-		}
-		g := (l - float32(n)*dash) / float32(max(n-1, 1))
-		for i := 0; i < n; i++ {
-			o := float32(i) * (dash + g)
-			if horiz {
-				c.Rect(x0+o, y0-th/2, dash, th, th/2, col, a)
-			} else {
-				c.Rect(x0-th/2, y0+o, th, dash, th/2, col, a)
-			}
-		}
-	}
-	line(x+r, y, w-2*r, true)
-	line(x+r, y+h, w-2*r, true)
-	line(x, y+r, h-2*r, false)
-	line(x+w, y+r, h-2*r, false)
-	// łuki w rogach z krótkich kresek (kąty jak na ekranie: y w dół)
-	for _, cc := range [][3]float32{{x + r, y + r, math.Pi}, {x + w - r, y + r, 1.5 * math.Pi}, {x + w - r, y + h - r, 0}, {x + r, y + h - r, .5 * math.Pi}} {
-		for j := 0; j < 8; j++ {
-			if j == 3 || j == 4 { // przerwa w środku łuku, jak między kreskami
-				continue
-			}
-			ang := float64(cc[2]) + (float64(j)+.5)*math.Pi/16
-			c.Circle(cc[0]+r*float32(math.Cos(ang)), cc[1]+r*float32(math.Sin(ang)), th*.55, col, a)
-		}
-	}
+	c.DashRRect(x, y, w, h, r, 1.6, 7, 5, col, a)
 }
 
 func (is *Island) pageShelf(c *gfx.Canvas) {

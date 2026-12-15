@@ -61,6 +61,7 @@ type app struct {
 	hot       [widget.HkN]widget.Hotkey // zarejestrowane globalne skróty
 	hotSet    bool
 	thumbOnce sync.Once // wątek podglądów plików
+	through   bool      // okno przepuszcza mysz (tryb „tylko skrót”)
 }
 
 var A app
@@ -153,14 +154,11 @@ func (a *app) Volume(seq int, delta, abs float32) {
 	}
 }
 
-// Focus daje wyspie klawiaturę na czas pisania, a potem oddaje ją poprzedniemu oknu.
+// Focus daje wyspie klawiaturę na czas pisania, a potem oddaje ją poprzedniemu oknu. Zmienia tylko
+// WS_EX_NOACTIVATE: nadpisanie całego stylu gubiło WS_EX_ACCEPTFILES z DragAcceptFiles i po pierwszym
+// pisaniu na wyspie Windows przestawał przyjmować upuszczane pliki aż do ponownego uruchomienia.
 func (a *app) Focus(on bool) {
-	exStyle := int32(-20)
-	st := uintptr(0x80000 | 8 | 0x80)
-	if !on {
-		st |= 0x08000000
-	}
-	winapi.PSetWindowLongPtr.Call(a.hwnd, uintptr(exStyle), st)
+	a.setExStyle(0x08000000, !on)
 	fg, _, _ := winapi.PGetForeground.Call()
 	if on {
 		if fg != 0 && fg != a.hwnd {
@@ -172,6 +170,21 @@ func (a *app) Focus(on bool) {
 		winapi.PSetForeground.Call(p)
 	}
 }
+
+// setExStyle włącza albo wyłącza bity rozszerzonego stylu okna wyspy, a resztę zostawia;
+// WS_EX_ACCEPTFILES (upuszczanie plików) jest zawsze włączony.
+func (a *app) setExStyle(bits uintptr, on bool) {
+	exStyle := int32(-20)
+	st, _, _ := winapi.PGetWindowLong.Call(a.hwnd, uintptr(exStyle))
+	st = st&0xFFFFFFFF | 0x80000 | 8 | 0x80 | 0x10 // warstwowe, zawsze na wierzchu, bez paska zadań, pliki
+	if on {
+		st |= bits
+	} else {
+		st &^= bits
+	}
+	winapi.PSetWindowLongPtr.Call(a.hwnd, uintptr(exStyle), st)
+}
+
 func (a *app) Clipboard() string { return clipGet() }
 
 func (a *app) toast(q toastReq) {
@@ -853,6 +866,10 @@ func (a *app) loop() {
 		perfWant.Store(a.is.WantPerf())
 		perfGPU.Store(a.is.PerfGPU())
 		perfEvery.Store(int64(a.is.PerfEvery()))
+		if off := a.is.MouseOff(); off != a.through { // tryb „tylko skrót”: kliknięcia przechodzą przez zwiniętą wyspę
+			a.through = off
+			a.setExStyle(0x20, off) // WS_EX_TRANSPARENT
+		}
 		a.is.Mouse(a.cursor())
 		if p := a.is.TakeDragOut(); p != "" {
 			a.dragOut(p)

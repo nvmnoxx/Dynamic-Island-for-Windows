@@ -358,6 +358,7 @@ type Island struct {
 	fgApp                      string  // program na pierwszym planie (nawyki z przypiętym programem)
 	habitAcc                   float32 // ułamek sekundy do policzenia w nawykach
 	hscroll                    int     // pierwszy widoczny nawyk
+	habitPos                   spring  // przewinięcie kart nawyków (w kartach ×100)
 	foodEdit                   int     // wpisywanie przy posiłku: 2*numer+1 opis dania, 2*numer+2 kalorie; 0 = nie
 	foodEd                     editor
 	fscroll                    int       // pierwszy widoczny posiłek
@@ -761,6 +762,8 @@ func (is *Island) Tick(t time.Time, dt float32) {
 	is.laps.step(dt, 300, 32)
 	is.shelfPos.To = is.shelfTo()
 	is.shelfPos.step(dt, 260, 30)
+	is.habitPos.To = float32(is.hscroll) * 100
+	is.habitPos.step(dt, 260, 30)
 	is.zoom.To, is.pos.To = is.Cfg.Look.Size*100, is.Cfg.Look.Pos*100
 	is.zoom.step(dt, 260, 30)
 	is.pos.step(dt, 200, 27)
@@ -804,7 +807,7 @@ func (is *Island) Wait() int {
 			return 0
 		}
 	}
-	if is.fade < .3 || is.dragging || is.titleMove || is.Now < is.shelfAnim || !is.shelfPos.Still() {
+	if is.fade < .3 || is.dragging || is.titleMove || is.Now < is.shelfAnim || !is.shelfPos.Still() || !is.habitPos.Still() {
 		return 0
 	}
 	if is.ring != "" {
@@ -1295,6 +1298,9 @@ func (is *Island) inside(x, y float32) bool {
 }
 
 func (is *Island) Mouse(x, y float32) {
+	if is.MouseOff() { // tryb „tylko skrót”: kursor nad zwiniętą wyspą nic nie robi
+		x, y = -1e4, -1e4
+	}
 	is.mx, is.my = x, y
 	in := is.inside(x, y) || is.dragging
 	if is.Key.Kind == VHidden && !is.Hush() && y >= 0 && y < 1.5 && abs(x) < 100 {
@@ -1493,7 +1499,7 @@ func (is *Island) Click(id string, arg int) {
 	switch id {
 	case "foodeat", "fooddish", "foodkcal", "foodsettings", "foodeaten":
 		is.clickFood(id, arg)
-	case "habitdo", "habitsettings", "habitdone":
+	case "habitdo", "habitsettings", "habitdone", "habitprev", "habitnext":
 		is.clickHabit(id, arg)
 	case "todocheck", "tododel", "todoadd":
 		is.clickTodo(id, arg)
@@ -2227,9 +2233,9 @@ func (is *Island) wheelPage(d int) bool {
 				is.fscroll = max(0, min(is.fscroll-d, len(is.Cfg.Food.Meals)-foodRows))
 				return true
 			}
-		case "habitdo":
-			if len(is.Cfg.Habits) > habitRows {
-				is.hscroll = max(0, min(is.hscroll-d, len(is.Cfg.Habits)-habitRows))
+		case "habitdo", "habitprev", "habitnext", "habitcard":
+			if len(is.Cfg.Habits) > habitCards {
+				is.hscroll = max(0, min(is.hscroll-d, len(is.Cfg.Habits)-habitCards))
 				return true
 			}
 		case "todocheck", "tododel":
@@ -2265,7 +2271,7 @@ func (is *Island) wheelPage(d int) bool {
 
 // passive: strefy, które nie reagują na kliknięcie (tło strony, dół wyspy, obszary dla kółka).
 func passive(id string) bool {
-	return id == "page" || id == "tlarea" || id == "laps"
+	return id == "page" || id == "tlarea" || id == "laps" || id == "habitcard"
 }
 
 // setActions dopina do powiadomienia oryginalne przyciski z dymka Windows.

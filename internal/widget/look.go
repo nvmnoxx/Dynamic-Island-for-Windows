@@ -52,7 +52,8 @@ var bg2Colors = []string{"2D1B69", "0F3443", "5B247A", "1A3A2E", "4A1C1C", "1C2B
 var (
 	pure                        = gfx.RGB{R: 255, G: 255, B: 255}
 	blue, onGreen, onBlue, knob gfx.RGB
-	themed                      bool // wybrano inny akcent niż domyślny
+	habitPalette                []gfx.RGB // kolory nawyków (habitColors albo sam akcent)
+	themed                      bool      // wybrano inny akcent niż domyślny
 	bgCol                       = gfx.RGB{}
 	grad0, grad1                gfx.RGB // tło wyspy: gradient od grad0 do grad1 (bez gradientu oba równe bgCol)
 	gradDir                     int
@@ -152,6 +153,14 @@ func (l *look) Apply() {
 	themed = !strings.EqualFold(l.Accent, accentColors[0])
 	green, red, blue = gfx.RGB{R: 48, G: 209, B: 88}, gfx.RGB{R: 255, G: 69, B: 58}, gfx.RGB{R: 10, G: 132, B: 255}
 	onGreen, onBlue, knob = gfx.RGB{}, pure, pure
+	habitPalette = habitPalette[:0]
+	for _, h := range habitColors {
+		c, _ := parseHex(h)
+		if themed {
+			c = orange
+		}
+		habitPalette = append(habitPalette, c)
+	}
 	if themed {
 		green, red, blue = orange, orange, orange
 		onGreen, onBlue = onAcc, onAcc

@@ -12,6 +12,7 @@ import (
 	"image/png"
 	"math"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -831,6 +832,11 @@ func Preview() {
 			is.HotBusy[HkMute] = true
 			sw.keyAct(HkPlay, 0)
 		}),
+		"sg2_setkeysmouse": sec(secKeys, func(is *Island, sw *setWin) {
+			is.Cfg.Keys.Hot[HkToggle] = Hotkey{0, VkX2}
+			is.Cfg.Keys.Hot[HkPlay] = Hotkey{ModCtrl, VkMiddle}
+			is.Cfg.Keys.OnlyKey = true
+		}),
 		"sh_setdrag": sec(secPages, func(is *Island, sw *setWin) {
 			panelImage(sw, 1)
 			for _, t := range sw.tiles {
@@ -904,11 +910,21 @@ func sampleClocks() []worldClock {
 func sampleHabits(is *Island) {
 	day := func(k int) int { return dayKey(is.t.AddDate(0, 0, -k)) }
 	is.Cfg.Habits = []habit{
-		{Name: "Blender 3D", App: "blender.exe", AppMin: 15, Done: []int{day(6), day(5), day(3), day(2), day(1)}, Used: 9 * 60, UsedDay: day(0)},
-		{Name: "FL Studio", App: "FL64.exe", AppMin: 30, Done: []int{day(4), day(1), day(0)}, Used: 34 * 60, UsedDay: day(0)},
-		{Name: "Reading", Done: []int{day(6), day(5), day(4), day(3), day(2), day(1)}},
-		{Name: "Morning run", Done: []int{day(5), day(2)}, Remind: 7*60 + 1},
+		{Name: "Drink water", Icon: "drop", Goal: 3, Count: 1, CountDay: day(0)},
+		{Name: "Blender 3D", Icon: "brush", App: "blender.exe", AppMin: 15, Used: 9 * 60, UsedDay: day(0)},
+		{Name: "Reading", Icon: "book", Goal: 1},
+		{Name: "Morning run", Icon: "run", Remind: 7*60 + 1},
 	}
+	// historia z ostatnich tygodni: różne, ale powtarzalne wzory
+	for i := range is.Cfg.Habits {
+		for k := 1; k < 70; k++ {
+			if h := uint32(k*1103515245+i*12345+k*k*7) >> 9; h%100 < []uint32{78, 55, 70, 45}[i] {
+				is.Cfg.Habits[i].Done = append(is.Cfg.Habits[i].Done, day(k))
+			}
+		}
+		slices.Sort(is.Cfg.Habits[i].Done)
+	}
+	is.Cfg.Habits[2].setDone(day(0), true)
 	is.setTabOn(pgHabit, true)
 }
 

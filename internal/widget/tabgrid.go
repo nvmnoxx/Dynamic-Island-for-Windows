@@ -308,6 +308,60 @@ func tabPreview(c *gfx.Canvas, id int, x, y, w, h float32) {
 			c.Rect(x+14, ry+4.5, 3, 4, 1, red, 1)
 			line(x+22, ry+4.5, []float32{56, 40}[i], .7)
 		}
+	case pgWorld: // dwie tarcze: dzień i noc
+		for i, cx := range []float32{x + 32, x + w - 32} {
+			cy := y + 32
+			face, ink := pure, gfx.RGB{R: 20, G: 20, B: 20} // szarości bez odcienia: inny akcent barwi resztę
+			if i == 1 {
+				face, ink = gfx.RGB{R: 44, G: 44, B: 44}, pure
+			}
+			c.Circle(cx, cy, 18, face, 1)
+			for k := 0; k < 4; k++ {
+				dx, dy := []float32{0, 1, 0, -1}[k], []float32{-1, 0, 1, 0}[k]
+				c.Line(cx+dx*15, cy+dy*15, cx+dx*12, cy+dy*12, 1.4, ink, .8)
+			}
+			hx, hy := []float32{6, -5}[i], []float32{-6, 4}[i]
+			c.Line(cx, cy, cx+hx, cy+hy, 2.2, ink, 1)
+			c.Line(cx, cy, cx+[]float32{-3, 9}[i], cy-12, 1.6, ink, 1)
+			c.Line(cx, cy, cx+[]float32{11, 2}[i], cy+[]float32{6, -12}[i], .8, acc, 1)
+			c.Circle(cx, cy, 1.8, acc, 1)
+			line(cx-14, y+h-12, 28, .55)
+		}
+	case pgHabit: // karta nawyku: siatka dni i przycisk
+		col := habitPalette[1]
+		c.Rect(x+8, y+8, w-16, h-16, 9, blend(col, bgCol, .78), 1)
+		c.Icon("habit", x+18, y+18, 9, col, 1)
+		line(x+27, y+16, 34, .8)
+		for r := 0; r < 3; r++ {
+			for k := 0; k < 9; k++ {
+				a := float32(.22)
+				if (r*9+k*5)%4 != 0 {
+					a = .55 + .45*float32((r+k)%3)/2
+				}
+				c.Rect(x+16+float32(k)*9.4, y+27+float32(r)*8.6, 7, 7, 2, col, a)
+			}
+		}
+		c.Rect(x+16, y+h-18, w-32, 8, 4, col, .3)
+	case pgFood: // suma kalorii i dwa posiłki
+		c.Text(x+12, y+28, "600", 18, gfx.Semi, 0, White, 1)
+		c.Text(x+50, y+28, "kcal", 10, gfx.Semi, 0, White, .5)
+		c.Rect(x+12, y+34, 46, 3, 1.5, green, .25)
+		c.Rect(x+12, y+34, 20, 3, 1.5, green, 1)
+		for i := 0; i < 2; i++ {
+			ry := y + 44 + float32(i)*14
+			c.Rect(x+10, ry, w-20, 11, 4, White, .08)
+			line(x+15, ry+3.5, []float32{48, 36}[i], .7)
+			if i == 0 {
+				c.Circle(x+w-16, ry+5.5, 3.5, green, 1)
+			} else {
+				c.Ring(x+w-16, ry+5.5, 3.2, 1, 1, White, .6)
+			}
+		}
+	case pgPerf: // obciążenie z wykresem
+		c.Text(x+12, y+30, "27%", 18, gfx.Semi, 0, White, 1)
+		line(x+w-44, y+18, 32, .45)
+		line(x+w-36, y+26, 24, .45)
+		c.Spark(x+10, y+38, w-20, 26, []float32{.3, .42, .35, .5, .44, .62, .4, .55, .7, .52, .6}, 11, blue, 1)
 	case pgShelf:
 		cols := []gfx.RGB{{R: 90, G: 200, B: 250}, {R: 255, G: 204, B: 0}, {R: 191, G: 90, B: 242}}
 		if themed { // inny akcent barwi wszystko

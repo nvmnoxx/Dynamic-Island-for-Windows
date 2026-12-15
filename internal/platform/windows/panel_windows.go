@@ -342,6 +342,19 @@ func (a *app) winProc(h, msg, wp, lp uintptr) uintptr {
 			winapi.PSetCursor.Call(c)
 			return 1
 		}
+	case 0x207, 0x20B: // WM_MBUTTONDOWN, WM_XBUTTONDOWN: przycisk myszy jako skrót (tylko w trakcie nagrywania)
+		if r, ok := w.p.(widget.KeyRecorder); ok && r.Recording() {
+			vk := widget.VkMiddle
+			if uint32(msg) == 0x20B {
+				vk = widget.VkX1
+				if wp>>16&0xFFFF == 2 {
+					vk = widget.VkX2
+				}
+			}
+			r.RecordKey(vk, focusMods())
+			w.changed()
+			return 1
+		}
 	case 0x100, 0x104: // WM_KEYDOWN, WM_SYSKEYDOWN (z Alt)
 		if r, ok := w.p.(widget.KeyRecorder); ok && r.Recording() { // nagrywanie skrótu: każdy klawisz z modyfikatorami
 			r.RecordKey(int(wp), focusMods())

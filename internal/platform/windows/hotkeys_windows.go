@@ -71,9 +71,10 @@ func (a *app) syncHotkeys() {
 		pUnregisterHotKey.Call(a.hwnd, uintptr(hotBase+i))
 	}
 	a.hot, a.hotSet = want, true
+	a.setMouseHotkeys(want) // przyciski myszy idą przez raw input, nie przez RegisterHotKey
 	for i, h := range want {
 		busy := false
-		if h.VK != 0 {
+		if h.VK != 0 && !widget.MouseKey(h.VK) {
 			if r, _, _ := pRegisterHotKey.Call(a.hwnd, uintptr(hotBase+i), uintptr(h.Mods|0x4000), uintptr(h.VK)); r == 0 { // MOD_NOREPEAT
 				busy = true
 				winapi.Logf("hotkey %d: taken by another program", i)

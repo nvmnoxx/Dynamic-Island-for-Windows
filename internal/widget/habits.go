@@ -24,13 +24,22 @@ type habit struct {
 	Used     int    `json:"sekundy_dzis"`  // sekundy w programie dziś
 	UsedDay  int    `json:"dzien_sekund"`  // dzień, którego dotyczy Used
 	Reminded int    `json:"przypomniano"`  // dzień ostatniego przypomnienia
+	Color    int    `json:"kolor"`         // numer koloru z habitColors + 1 (0 = kolejny po numerze nawyku)
+	Icon     string `json:"ikona"`         // ikona z habitIcons
+	Goal     int    `json:"razy"`          // ile odhaczeń dziennie zalicza dzień (1 = jedno kliknięcie)
+	Count    int    `json:"dzis_razy"`     // odhaczenia dziś
+	CountDay int    `json:"dzien_razy"`    // dzień, którego dotyczy Count
 }
 
 const (
 	habitW      = 600
-	habitX      = 196 // początek listy
-	habitRowH   = 46
-	habitRows   = 4
+	habitM      = 16  // margines strony
+	habitGap    = 10  // odstęp między kartami
+	habitCards  = 3   // tyle kart widać naraz
+	habitCardH  = 206 // wysokość karty
+	habitTop    = 44  // karty zaczynają się pod tytułem
+	habitWeeks  = 10  // kolumny siatki: ostatnie tygodnie
+	maxGoal     = 10
 	maxHabits   = 12
 	habitKeep   = 400 // tyle zaliczonych dni pamiętamy
 	habitNotif  = -40 // numery banerów przypomnień: habitNotif - numer nawyku (do -51)
@@ -39,7 +48,55 @@ const (
 	defRemindAt = 20 * 60
 )
 
-func (h *habit) doneOn(day int) bool { return slices.Contains(h.Done, day) }
+// habitColors: kolory nawyków (przy innym akcencie wszystkie są w kolorze akcentu, habitPalette).
+var habitColors = []string{"8E8CF2", "7ED957", "FFD12E", "FF8A3D", "4FC3D9", "FF4F7B", "0A84FF", "BF5AF2"}
+
+// habitIcons: ikony do wyboru w ustawieniach nawyku.
+var habitIcons = []string{"habit", "drop", "book", "run", "dumbbell", "paw", "heart", "leaf", "moon", "note", "brush", "code"}
+
+// Done jest posortowane (setDone), więc wystarczy wyszukiwanie binarne.
+func (h *habit) doneOn(day int) bool { _, ok := slices.BinarySearch(h.Done, day); return ok }
+
+// color: kolor nawyku i (kolejny z palety, jeśli nie wybrano).
+func (h *habit) color(i int) gfx.RGB {
+	k := h.Color - 1
+	if k < 0 || k >= len(habitPalette) {
+		k = i % len(habitPalette)
+	}
+	return habitPalette[k]
+}
+
+func (h *habit) icon() string {
+	if slices.Contains(habitIcons, h.Icon) {
+		return h.Icon
+	}
+	return "habit"
+}
+
+// countToday: odhaczenia dziś; zaliczony dzień liczy się jako pełny cel.
+func (h *habit) countToday(today int) int {
+	if h.doneOn(today) {
+		return max(h.Goal, 1)
+	}
+	if h.CountDay != today {
+		return 0
+	}
+	return h.Count
+}
+
+// checkIn: jedno kliknięcie przycisku na karcie; przy zaliczonym dniu cofa odhaczenie.
+func (h *habit) checkIn(today int) {
+	if h.doneOn(today) {
+		h.setDone(today, false)
+		h.Count, h.CountDay = 0, today
+		return
+	}
+	n := h.countToday(today) + 1
+	h.Count, h.CountDay = n, today
+	if n >= max(h.Goal, 1) {
+		h.setDone(today, true)
+	}
+}
 
 func (h *habit) setDone(day int, on bool) {
 	h.Done = slices.DeleteFunc(h.Done, func(d int) bool { return d == day })
@@ -70,7 +127,7 @@ func (is *Island) addHabit(name string) {
 	if name = cleanName(name); name == "" || len(is.Cfg.Habits) >= maxHabits {
 		return
 	}
-	is.Cfg.Habits = append(is.Cfg.Habits, habit{Name: name, AppMin: defAppMin})
+	is.Cfg.Habits = append(is.Cfg.Habits, habit{Name: name, AppMin: defAppMin, Goal: 1})
 	is.setTabOn(pgHabit, true)
 	is.p.Save()
 }
@@ -129,10 +186,12 @@ func (is *Island) clickHabit(id string, arg int) {
 	switch id {
 	case "habitdo":
 		if arg >= 0 && arg < len(is.Cfg.Habits) {
-			h := &is.Cfg.Habits[arg]
-			h.setDone(today, !h.doneOn(today))
+			is.Cfg.Habits[arg].checkIn(today)
 			is.p.Save()
 		}
+	case "habitprev", "habitnext":
+		d := map[string]int{"habitprev": -1, "habitnext": 1}[id]
+		is.hscroll = max(0, min(is.hscroll+d, len(is.Cfg.Habits)-habitCards))
 	case "habitsettings":
 		is.swOpen = secHabit
 		is.p.Window("settings")
@@ -151,7 +210,12 @@ func (is *Island) habitPageH() float32 {
 	if len(is.Cfg.Habits) == 0 {
 		return 150 + 50
 	}
-	return 18 + 22 + habitRows*habitRowH + 16 + 50
+	return habitTop + habitCardH + 16 + 50
+}
+
+// habitCardW: szerokość karty nawyku (trzy obok siebie).
+func habitCardW() float32 {
+	return (habitW - 2*habitM - (habitCards-1)*habitGap) / habitCards
 }
 
 func (is *Island) pageHabits(c *gfx.Canvas) {
@@ -169,74 +233,129 @@ func (is *Island) pageHabits(c *gfx.Canvas) {
 		return
 	}
 	today := dayStart(is.t)
+	tk := dayKey(today)
 	done := 0
 	for i := range l {
-		if l[i].doneOn(dayKey(today)) {
+		if l[i].doneOn(tk) {
 			done++
 		}
 	}
-	// po lewej: ile dziś zaliczonych
-	c.Text(22, 34, Tr("Habits"), 14, gfx.Semi, 0, White, 1)
-	c.Text(22, 96, fmt.Sprintf("%d/%d", done, len(l)), 44, gfx.Semi, 0, White, 1)
-	c.Text(22, 120, Tr("Done today"), 12.5, gfx.Reg, 0, gray, 1)
-	progress(c, 22, 140, 150, 5, float32(done)/float32(len(l)), green)
-	// po prawej: siedem ostatnich dni i dzisiejsze odhaczenie
-	w := W - habitX - 18
-	dx := habitX + w - 44 - 7*18
-	for k := 0; k < 7; k++ {
-		d := today.AddDate(0, 0, k-6)
-		c.Text(dx+float32(k)*18+6, 30, dayLetter(d.Weekday(), false), 10.5, gfx.Semi, .5, gray, map[bool]float32{true: 1, false: .7}[k == 6])
-	}
-	is.hscroll = max(0, min(is.hscroll, len(l)-habitRows))
-	y := float32(40)
-	for i := is.hscroll; i < len(l) && i < is.hscroll+habitRows; i++ {
-		h := &l[i]
-		c.Rect(habitX, y, w, habitRowH-6, 14, White, .06)
-		cy := y + (habitRowH-6)/2
-		c.Text(habitX+14, cy-1, gfx.Ellipsis(h.Name, 13.5, gfx.Semi, dx-habitX-24), 13.5, gfx.Semi, 0, White, 1)
-		sub := ""
-		if s := h.streak(today); s > 0 {
-			sub = fmt.Sprintf(Tr("Streak: %d"), s)
-		}
-		if h.App != "" {
-			used := 0
-			if h.UsedDay == dayKey(today) {
-				used = h.Used / 60
-			}
-			if sub != "" {
-				sub += " · "
-			}
-			sub += fmt.Sprintf("%s %d/%d min", strings.TrimSuffix(h.App, ".exe"), min(used, h.AppMin), h.AppMin)
-		}
-		if sub == "" {
-			sub = Tr("Not done yet")
-		}
-		c.Text(habitX+14, cy+14, gfx.Ellipsis(sub, 11, gfx.Reg, dx-habitX-24), 11, gfx.Reg, 0, gray, 1)
-		for k := 0; k < 7; k++ {
-			d := today.AddDate(0, 0, k-6)
-			on := h.doneOn(dayKey(d))
-			x := dx + float32(k)*18 + 6
-			if on {
-				c.Circle(x, cy, 5.5, green, 1)
+	// tytuł, ile dziś zrobione, strzałki i przycisk dodawania (otwiera ustawienia)
+	tx := habitM + 4 + c.Text(habitM+4, 30, Tr("Habits"), 14, gfx.Semi, 0, White, 1)
+	c.Text(tx+10, 30, fmt.Sprintf(Tr("%d of %d done today"), done, len(l)), 12, gfx.Reg, 0, gray, 1)
+	bx := W - habitM - 14
+	btn := func(id, ic string, ok bool, arg int) {
+		al := float32(.3)
+		if ok {
+			al = .85
+			if is.zone(bx-14, 10, 28, 28, id, arg) {
+				c.Circle(bx, 24, 13, White, .18)
+				al = 1
 			} else {
-				c.Circle(x, cy, 5.5, White, .12)
+				c.Circle(bx, 24, 13, White, .09)
 			}
 		}
-		bx := habitX + w - 22
-		hot := is.zone(bx-17, y, 34, habitRowH-6, "habitdo", i)
-		if h.doneOn(dayKey(today)) {
-			c.Circle(bx, cy, 12, green, 1)
-			c.Icon("check", bx, cy, 13, onGreen, 1)
-		} else {
-			c.Ring(bx, cy, 11, 2, 1, White, map[bool]float32{true: .9, false: .45}[hot])
+		c.Icon(ic, bx, 24, 12, White, al)
+		bx -= 32
+	}
+	btn("habitsettings", "plus", true, 0)
+	is.hscroll = max(0, min(is.hscroll, len(l)-habitCards))
+	if len(l) > habitCards {
+		btn("habitnext", "fwd", is.hscroll < len(l)-habitCards, 0)
+		btn("habitprev", "back", is.hscroll > 0, 0)
+	}
+	cw := habitCardW()
+	is.habitPos.To = float32(is.hscroll) * 100
+	pos := is.habitPos.v / 100
+	c.FadeEdges(habitTop-4, habitCardH+8, habitM-2, W-habitM+2, 10, func() {
+		for i := range l {
+			off := float32(i) - pos
+			if off <= -1 || off >= habitCards {
+				continue
+			}
+			is.habitCard(c, i, habitM+off*(cw+habitGap), habitTop, cw, today)
 		}
-		y += habitRowH
+	})
+}
+
+// habitCard: karta nawyku jak widżet: ikona i nazwa, siatka ostatnich tygodni (wiersze to dni tygodnia,
+// ostatnia kolumna to bieżący tydzień), na dole przycisk odhaczenia.
+func (is *Island) habitCard(c *gfx.Canvas, i int, x, y, w float32, today time.Time) {
+	h := &is.Cfg.Habits[i]
+	col := h.color(i)
+	tk := dayKey(today)
+	cardBg := blend(col, bgCol, .82)
+	is.zone(x, y, w, habitCardH, "habitcard", i) // kółko nad kartą przewija nawyki
+	c.Rect(x, y, w, habitCardH, 20, cardBg, 1)
+	c.Icon(h.icon(), x+22, y+22, 16, col, 1)
+	sub := ""
+	if h.App != "" && !h.doneOn(tk) {
+		used := 0
+		if h.UsedDay == tk {
+			used = h.Used / 60
+		}
+		sub = fmt.Sprintf("%d/%d min", min(used, h.AppMin), h.AppMin)
 	}
-	if n := len(l); n > habitRows {
-		h := float32(habitRows*habitRowH) - 6
-		c.Rect(W-10, 40, 3, h, 1.5, White, .1)
-		c.Rect(W-10, 40+h*float32(is.hscroll)/float32(n), 3, h*habitRows/float32(n), 1.5, White, .4)
+	nw := w - 50
+	if sub != "" {
+		nw -= gfx.Measure(sub, 10.5, gfx.Reg) + 8
+		c.Text(x+w-14, y+26, sub, 10.5, gfx.Reg, 1, gray, 1)
 	}
+	c.Text(x+36, y+27, gfx.Ellipsis(h.Name, 13.5, gfx.Semi, nw), 13.5, gfx.Semi, 0, White, 1)
+	// siatka dni
+	const gap = 3
+	gw := w - 28
+	cell := (gw - (habitWeeks-1)*gap) / habitWeeks
+	gy := y + 44
+	wd := (int(today.Weekday()) + 6) % 7 // poniedziałek = 0
+	for k := 0; k < habitWeeks; k++ {
+		for r := 0; r < 7; r++ {
+			back := (habitWeeks-1-k)*7 + wd - r
+			if back < 0 {
+				continue // dni po dzisiejszym
+			}
+			d := dayKey(today.AddDate(0, 0, -back))
+			cx, cy := x+14+float32(k)*(cell+gap), gy+float32(r)*(cell+gap)
+			switch {
+			case h.doneOn(d):
+				c.Rect(cx, cy, cell, cell, 3, col, 1)
+			case back == 0 && h.countToday(tk) > 0:
+				c.Rect(cx, cy, cell, cell, 3, col, .55)
+			case back == 0: // dziś, jeszcze nie zrobione: obrys
+				c.Rect(cx, cy, cell, cell, 3, col, .9)
+				c.Rect(cx+1.6, cy+1.6, cell-3.2, cell-3.2, 2, cardBg, 1)
+				c.Rect(cx+1.6, cy+1.6, cell-3.2, cell-3.2, 2, col, .16)
+			default:
+				c.Rect(cx, cy, cell, cell, 3, col, .16)
+			}
+		}
+	}
+	// przycisk: „Odhacz” albo ✓ (× ile razy, gdy cel jest większy niż 1)
+	by := y + habitCardH - 46
+	bw := w - 24
+	hot := is.zone(x+12, by, bw, 34, "habitdo", i)
+	goal, n := max(h.Goal, 1), h.countToday(tk)
+	if n >= goal {
+		c.Rect(x+12, by, bw, 34, 17, col, map[bool]float32{true: .32, false: .22}[hot])
+		label := ""
+		if goal > 1 {
+			label = fmt.Sprintf("× %d", goal)
+		}
+		lw := gfx.Measure(label, 13, gfx.Semi)
+		ix := x + 12 + bw/2 - lw/2
+		if label != "" {
+			ix -= 10
+			c.Text(ix+12, by+21.6, label, 13, gfx.Semi, 0, White, 1)
+		}
+		c.Icon("check", ix, by+17, 15, White, 1)
+		return
+	}
+	c.Rect(x+12, by, bw, 34, 17, White, map[bool]float32{true: 1, false: .86}[hot])
+	label := Tr("Check in")
+	if goal > 1 {
+		label = fmt.Sprintf("%s · %d/%d", label, n, goal)
+	}
+	c.Text(x+12+bw/2, by+21.6, label, 13, gfx.Semi, .5, bgCol, 1)
 }
 
 // remindLabel: godzina przypomnienia albo „Wyłączone”.
@@ -275,6 +394,24 @@ func (is *Island) habitSection(sw *setWin) ssec {
 	for i := range is.Cfg.Habits {
 		h := &is.Cfg.Habits[i]
 		g := sgroup{title: h.Name}
+		g.rows = append(g.rows, srow{kind: rIcons, title: Tr("Icon"), opts: habitIcons, sel: slices.Index(habitIcons, h.icon()), act: func(k int) {
+			is.Cfg.Habits[i].Icon = habitIcons[k]
+			is.p.Save()
+		}})
+		if !themed { // przy innym akcencie wszystkie nawyki są w jego kolorze
+			cur := habitColors[(max(h.Color, 1)-1)%len(habitColors)]
+			if h.Color == 0 {
+				cur = habitColors[i%len(habitColors)]
+			}
+			g.rows = append(g.rows, srow{kind: rColors, title: Tr("Color"), colors: habitColors, val: cur, act: func(k int) {
+				is.Cfg.Habits[i].Color = k + 1
+				is.p.Save()
+			}})
+		}
+		g.rows = append(g.rows, srow{kind: rStep, title: Tr("Times a day"), desc: Tr("How many check-ins complete the day"), val: fmt.Sprint(max(h.Goal, 1)), act: func(s int) {
+			is.Cfg.Habits[i].Goal = min(max(max(is.Cfg.Habits[i].Goal, 1)+s*2-3, 1), maxGoal)
+			is.p.Save()
+		}})
 		g.rows = append(g.rows, srow{kind: rStep, title: Tr("Reminder"), val: remindLabel(h.Remind), act: func(s int) {
 			is.Cfg.Habits[i].Remind = stepRemind(is.Cfg.Habits[i].Remind, s*2-3)
 			is.p.Save()

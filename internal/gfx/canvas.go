@@ -851,3 +851,85 @@ func (c *Canvas) Spark(x, y, w, h float32, v []float32, n int, col RGB, alpha fl
 		c.Line(x0+step*float32(i-1), y+h*(1-Clamp01(v[i-1])), x0+step*float32(i), y+h*(1-Clamp01(v[i])), 1.5, col, alpha)
 	}
 }
+
+// DashRRect: przerywana ramka zaokrąglonego prostokąta. Kreski (z okrągłymi końcami) są rozłożone równo
+// na całym obwodzie, także na łukach rogów; ich liczba jest parzysta, a jedna kreska wypada na środku
+// górnej krawędzi, więc wzór jest symetryczny w poziomie i w pionie.
+func (c *Canvas) DashRRect(x, y, w, h, r, th, dash, gap float32, col RGB, alpha float32) {
+	S := c.S
+	r = min(r, w/2, h/2)
+	ax, ay := (w/2-r)*S, (h/2-r)*S // połowy prostych odcinków
+	R, T := r*S, th*S
+	per := 4*(ax+ay) + 2*math.Pi*R // obwód w pikselach
+	n := int(math.Round(float64(per/((dash+gap)*S)/2))) * 2
+	if n < 4 || R < T {
+		return
+	}
+	period := per / float32(n)
+	dl := period * dash / (dash + gap) // długość kreski
+	core := max(dl-T, 0)               // odcinek między okrągłymi końcami
+	cx, cy := (x+w/2)*S+c.Ox, (y+h/2)*S+c.Oy
+	arc := func(a float32) float32 { return R * a } // długość łuku dla kąta
+	q := float32(math.Pi / 2)
+	x0, x1 := max(0, int(cx-ax-R-T)), min(c.W, int(cx+ax+R+T)+2)
+	y0, y1 := max(0, int(cy-ay-R-T)), min(c.H, int(cy+ay+R+T)+2)
+	al := alpha * c.Alpha * 255
+	for Y := y0; Y < y1; Y++ {
+		for X := x0; X < x1; X++ {
+			dx, dy := float32(X)+.5-cx, float32(Y)+.5-cy
+			kx, ky := max(-ax, min(ax, dx)), max(-ay, min(ay, dy))
+			vx, vy := dx-kx, dy-ky
+			l := float32(math.Hypot(float64(vx), float64(vy)))
+			d := abs32(l - R) // odległość od linii ramki
+			if d > T || l == 0 {
+				continue
+			}
+			// położenie na obwodzie, zgodnie z ruchem wskazówek zegara od środka górnej krawędzi
+			var s float32
+			switch {
+			case vx == 0 && vy < 0: // góra
+				s = kx
+				if s < 0 {
+					s += per
+				}
+			case vy == 0 && vx > 0: // prawa
+				s = ax + q*R + ay + ky
+			case vx == 0 && vy > 0: // dół
+				s = ax + q*R + 2*ay + q*R + ax - kx
+			case vy == 0 && vx < 0: // lewa
+				s = 3*ax + 2*q*R + 2*ay + q*R + ay - ky
+			default: // łuki rogów
+				a := float32(math.Atan2(float64(vy), float64(vx))) // 0 = w prawo, w dół dodatnio
+				switch {
+				case vx > 0 && vy < 0:
+					s = ax + arc(a+q)
+				case vx > 0:
+					s = ax + q*R + 2*ay + arc(a)
+				case vy > 0:
+					s = 3*ax + q*R*2 + 2*ay + arc(a-q)
+				default:
+					if a < 0 {
+						a += 2 * math.Pi
+					}
+					s = 3*ax + 3*q*R + 4*ay + arc(a-2*q)
+				}
+			}
+			m := float32(math.Mod(float64(s+dl/2), float64(period)))
+			if m < 0 {
+				m += period
+			}
+			u := max(0, abs32(m-dl/2)-core/2) // odległość od środkowego odcinka kreski wzdłuż ramki
+			v := Clamp01(T/2 - float32(math.Hypot(float64(u), float64(d))) + .5)
+			if v > 0 {
+				c.put(Y*c.W+X, col, uint32(al*v))
+			}
+		}
+	}
+}
+
+func abs32(v float32) float32 {
+	if v < 0 {
+		return -v
+	}
+	return v
+}

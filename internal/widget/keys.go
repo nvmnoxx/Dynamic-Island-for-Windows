@@ -2,7 +2,9 @@ package widget
 
 // Skróty klawiszy: modyfikator, z którym kółko zmienia strony, modyfikator, z którym kliknięcie rozwija
 // mini wyspę, oraz globalne skróty (po stronie Windows RegisterHotKey). Program nie śledzi klawiatury:
-// system zgłasza tylko dokładnie te kombinacje, które ustawił użytkownik.
+// system zgłasza tylko dokładnie te kombinacje, które ustawił użytkownik. Skrótem może być też przycisk
+// myszy (środkowy z modyfikatorem albo boczne 4 i 5): wtedy Windows podaje programowi same przyciski
+// myszy (raw input), tylko gdy taki skrót jest ustawiony.
 
 import (
 	"fmt"
@@ -42,6 +44,7 @@ type keys struct {
 	PageMod int         `json:"strony"` // z tym klawiszem kółko zmienia strony
 	MiniMod int         `json:"mini"`   // z tym klawiszem kliknięcie rozwija mini wyspę
 	Hot     [HkN]Hotkey `json:"globalne"`
+	OnlyKey bool        `json:"tylko_skrot"` // wyspa nie reaguje na mysz, dopóki nie naciśniesz skrótu rozwijania
 }
 
 // modOpts: modyfikatory do wyboru dla kółka i kliknięcia.
@@ -53,9 +56,26 @@ func validMod(m int) bool { return m == ModCtrl || m == ModAlt || m == ModShift 
 // żeby skrót nie zabierał zwykłego pisania.
 func fKey(vk int) bool { return vk >= 0x70 && vk <= 0x87 }
 
-// ValidHotkey: czy kombinację można ustawić jako skrót globalny.
+// przyciski myszy, które mogą być skrótem (kody wirtualne Windows)
+const (
+	VkMiddle = 0x04 // środkowy (kółko)
+	VkX1     = 0x05 // boczny 4 (zwykle „wstecz”)
+	VkX2     = 0x06 // boczny 5 (zwykle „dalej”)
+)
+
+// MouseKey: czy skrót to przycisk myszy.
+func MouseKey(vk int) bool { return vk >= VkMiddle && vk <= VkX2 }
+
+// ValidHotkey: czy kombinację można ustawić jako skrót globalny. Środkowy przycisk myszy tylko z Ctrl,
+// Alt albo Win (sam zwykle otwiera linki w nowej karcie), boczne także same.
 func ValidHotkey(h Hotkey) bool {
 	if h.VK <= 0 || h.VK > 0xFE || h.Mods&^15 != 0 || modKey(h.VK) {
+		return false
+	}
+	if MouseKey(h.VK) {
+		return h.VK != VkMiddle || h.Mods&^ModShift != 0
+	}
+	if h.VK < 0x08 { // lewy i prawy przycisk myszy nigdy
 		return false
 	}
 	return h.Mods&^ModShift != 0 || fKey(h.VK)
@@ -114,6 +134,7 @@ func keyName(vk int) string {
 		0x2C: "Print Screen", 0x2D: "Insert", 0x2E: "Delete", 0x6A: "Num *", 0x6B: "Num +", 0x6D: "Num -", 0x6E: "Num .", 0x6F: "Num /",
 		0xBA: ";", 0xBB: "=", 0xBC: ",", 0xBD: "-", 0xBE: ".", 0xBF: "/", 0xC0: "`", 0xDB: "[", 0xDC: `\`, 0xDD: "]", 0xDE: "'",
 		0xAD: Tr("Mute"), 0xB3: Tr("Play/Pause"),
+		VkMiddle: Tr("Middle mouse button"), VkX1: Tr("Mouse button 4"), VkX2: Tr("Mouse button 5"),
 	}
 	if n, ok := names[vk]; ok {
 		return n
@@ -134,6 +155,23 @@ func HotkeyName(h Hotkey) string {
 
 // held: czy w chwili zdarzenia myszy wciśnięty był dokładnie ten modyfikator (platforma ustawia Mods).
 func (is *Island) held(m int) bool { return is.Mods&m != 0 && is.Mods&^(m|ModWin) == 0 }
+
+// KeyOnly: tryb „tylko skrót”: działa tylko z ustawionym skrótem rozwijania wyspy.
+func (is *Island) KeyOnly() bool { return is.Cfg.Keys.OnlyKey && is.Cfg.Keys.Hot[HkToggle].VK != 0 }
+
+// MouseOff: czy mysz ma teraz przechodzić przez wyspę: w trybie „tylko skrót” zwinięta wyspa nie reaguje
+// na najechanie ani kliknięcia (platforma robi okno przezroczystym dla myszy). Rozwinięta skrótem,
+// baner powiadomienia i dzwoniący alarm działają jak zwykle.
+func (is *Island) MouseOff() bool {
+	if !is.KeyOnly() || is.open || is.Focused || is.dragging {
+		return false
+	}
+	switch is.Key.Kind {
+	case vBanner, vRing:
+		return false
+	}
+	return true
+}
 
 // Hotkey: system zgłosił globalny skrót.
 func (is *Island) Hotkey(i int) {
