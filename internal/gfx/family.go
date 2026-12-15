@@ -19,11 +19,11 @@ const (
 // (Look.Apply), okna ustawień i powitania rysują zawsze czcionką systemową.
 var Family int
 
-// DotMin: od tej wielkości (punkty) napisy w stylu Nothing są kropkowe; mniejsze zostają czytelne.
-// Same liczby (godzina, czas, procenty, temperatura) są kropkowe już od DotNum.
+// DotMin: od tej wielkości (punkty) napisy w stylu Nothing są kropkowe, czyli prawie wszystkie; tylko
+// najmniejsze dopiski zostają czcionką systemową. Same liczby są kropkowe już od DotNum.
 const (
-	DotMin = 16
-	DotNum = 11
+	DotMin = 10.5
+	DotNum = 9.5
 )
 
 // pickSize: wielkość, według której wybieramy czcionkę dla całego napisu (żeby jeden napis nie mieszał
@@ -84,6 +84,9 @@ func (fs *FontSet) face(w int, size float32) (*TTF, float32) {
 	case FamNothing:
 		if size >= DotMin {
 			if f := extra().dot; f != nil {
+				if size < 16 { // drobny tekst: kropkowa czcionka jest szersza od Segoe UI, więc nie powiększamy
+					return f, 1
+				}
 				return f, 1.08
 			}
 		}

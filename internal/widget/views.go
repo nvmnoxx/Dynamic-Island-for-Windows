@@ -93,6 +93,7 @@ func (is *Island) Draw(c *gfx.Canvas, px, py int) {
 	gfx.AnimNow = is.Now
 	op := is.Cfg.Look.Opacity
 	br2, bg, bb := float32(bgCol.R)/255, float32(bgCol.G)/255, float32(bgCol.B)/255
+	gx0, gy0 := cx-W/2, cy-H/2 // gradient liczony względem bieżącego kształtu wyspy
 	sh := 24 * s
 	for y := 0; y < c.H; y++ {
 		for x := 0; x < c.W; x++ {
@@ -110,6 +111,10 @@ func (is *Island) Draw(c *gfx.Canvas, px, py int) {
 			}
 			cov := gfx.Clamp01(.5 - d)
 			c.Mask[i] = uint8(cov*255 + .5)
+			if gradDir != gfx.GradOff && cov > 0 {
+				g := gfx.Mix(grad0, grad1, gfx.GradAt(gradDir, (fx-gx0)/W, (fy-gy0)/H))
+				br2, bg, bb = float32(g.R)/255, float32(g.G)/255, float32(g.B)/255
+			}
 			o := i * 4
 			a := cov * op
 			if gl > 0 && cov < 1 {

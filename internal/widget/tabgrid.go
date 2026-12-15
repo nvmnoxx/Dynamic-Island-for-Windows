@@ -216,7 +216,7 @@ func (sw *setWin) dragDrop() {
 
 // tabPreview: mały, uproszczony obraz strony wyspy w jej kolorach.
 func tabPreview(c *gfx.Canvas, id int, x, y, w, h float32) {
-	c.Rect(x, y, w, h, 12, bgCol, 1)
+	c.GradRect(x, y, w, h, 12, grad0, grad1, gradDir, 1)
 	if lum(bgCol) < .55 {
 		c.Rect(x, y, w, h, 12, White, .03)
 	}

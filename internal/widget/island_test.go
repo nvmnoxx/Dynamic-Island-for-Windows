@@ -856,10 +856,13 @@ func TestTabsAndClock(t *testing.T) {
 	if is.clock() != is.t.Format("15:04:05") {
 		t.Fatal(is.clock())
 	}
-	at = hit(t, is, at, "tabup", 4) // powiadomienia w górę
+	if v := is.visibleTabs(); fmt.Sprint(v) != fmt.Sprint(firstTabs) {
+		t.Fatal("pierwsze uruchomienie", v)
+	}
+	at = hit(t, is, at, "tabup", 5) // powiadomienia w górę
 	at = hit(t, is, at, "tabdn", 0) // muzyka w dół
 	at = hit(t, is, at, "tabon", 0) // minutnik ukryty
-	if v := is.visibleTabs(); fmt.Sprint(v) != fmt.Sprint([]int{PgMedia, PgStop, pgNotif, pgAlarm, pgWater, pgTodo, pgWeather}) {
+	if v := is.visibleTabs(); fmt.Sprint(v) != fmt.Sprint([]int{PgMedia, PgStop, pgAlarm, pgNotif, pgTodo}) {
 		t.Fatal(v)
 	}
 	at = hit(t, is, at, "lang", 1)
@@ -1164,6 +1167,7 @@ func TestSlideNoOverlap(t *testing.T) {
 	is, _ := mk()
 	at := run(is, base, .5)
 	is.Mouse(0, 20)
+	is.setTabOn(pgWeather, true)
 	is.openPage(pgWeather)
 	at = run(is, at, 1)
 	if is.Key != (ViewKey{VPage, pgWeather}) {

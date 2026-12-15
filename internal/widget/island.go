@@ -1752,8 +1752,11 @@ func (is *Island) Click(id string, arg int) {
 	case "swopen": // osobne okno ustawień
 		is.p.Window("settings")
 	case "color":
-		set := [][]string{bgColors, accentColors}[arg/10]
+		set := [][]string{bgColors, accentColors, bg2Colors}[arg/10]
 		is.setColor(arg/10, set[arg%10])
+	case "grad": // kierunek gradientu tła (0: bez)
+		is.Cfg.Look.Grad = arg
+		is.p.Save()
 	case "hex":
 		is.hexed, is.hexFor = &editor{kind: "hex"}, arg
 		is.setFocus(true)

@@ -466,6 +466,9 @@ func Preview() {
 		"16_pnotif":   func(is *Island) { list(is); page(is, pgNotif) },
 		"17_pnonotif": func(is *Island) { page(is, pgNotif) },
 		"18_paccess":  func(is *Island) { is.AccessBad = true; page(is, pgNotif) },
+		"2n_round200": func(is *Island) { is.Cfg.Look.Corner = 2; page(is, PgTimer) },
+		"2o_grad":     func(is *Island) { is.applyTheme(builtinThemes[6]); med(is); page(is, PgMedia) },
+		"2p_gradcomp": func(is *Island) { is.applyTheme(builtinThemes[7]); med(is); hov(is) },
 		"2m_dcmedia": func(is *Island) {
 			media := []MediaRef{{URL: "https://cdn.discordapp.com/a/photo.png", Kind: mImage}, {URL: "https://cdn.discordapp.com/a/funny.gif", Kind: mGIF}}
 			emoji := []MediaRef{{URL: "https://cdn.discordapp.com/emojis/1.png", Kind: mEmoji, Name: "smile"}}
@@ -753,7 +756,7 @@ func Preview() {
 		"se_setnone":   sec(secGeneral, func(is *Island, sw *setWin) { sw.q.insert("qqqq") }),
 		"sf_sethover":  sec(secGeneral, func(is *Island, sw *setWin) { sw.Mouse(swSide+80, 290, true) }),
 		"s0_setthemes": sec(secThemes, func(is *Island, sw *setWin) {
-			is.Cfg.Themes = []theme{{"Perfect", "000000", "F2F2F2", 1, false}}
+			is.Cfg.Themes = []theme{{"Perfect", "000000", "F2F2F2", 1, false, 0, ""}}
 			is.applyTheme(builtinThemes[2])
 		}),
 		"sg_setkeys": sec(secKeys, func(is *Island, sw *setWin) {

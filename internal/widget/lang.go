@@ -315,4 +315,10 @@ var pl = map[string]string{
 	"New pages; drop files on the island":            "Nowe strony; upuść pliki na wyspę",
 	"Fonts and page mode":                            "Czcionki i tryb stron",
 	"Nothing or Space Mono; open the last page":      "Nothing albo Space Mono; ostatnia strona po rozwinięciu",
+	"Gradient": "Gradient",
+	"The background blends into a second color": "Tło przechodzi w drugi kolor",
+	"Vertical":     "Pionowy",
+	"Horizontal":   "Poziomy",
+	"Diagonal":     "Ukośny",
+	"Second color": "Drugi kolor",
 }

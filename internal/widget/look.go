@@ -27,6 +27,8 @@ type look struct {
 	Nav     int     `json:"nawigacja"`        // na dole: navIconsStyle, navDotsStyle albo navNone
 	Dots    bool    `json:"kropki,omitempty"` // dawne ustawienie (1.3): kropki zamiast ikon, przenoszone do Nav
 	Font    int     `json:"czcionka"`         // gfx.FamSystem, gfx.FamNothing albo gfx.FamMono
+	Grad    int     `json:"gradient"`         // tło jako gradient: gfx.GradOff, GradVertical, GradHorizontal, GradDiagonal
+	Bg2     string  `json:"tlo2"`             // drugi kolor gradientu
 }
 
 // style nawigacji na dole rozwiniętej wyspy
@@ -37,11 +39,14 @@ const (
 )
 
 func defaultLook() look {
-	return look{Bg: "000000", Accent: "FF9F0A", Opacity: 1, Corner: 1, Size: 1, Gap: 8, Blur: .5}
+	return look{Bg: "000000", Accent: "FF9F0A", Opacity: 1, Corner: 1, Size: 1, Gap: 8, Blur: .5, Bg2: bg2Colors[0]}
 }
 
 var bgColors = []string{"000000", "1C1C1E", "14213D", "2B1B3D", "12302A", "F2F2F7"}
 var accentColors = []string{"FF9F0A", "0A84FF", "30D158", "FF375F", "BF5AF2", "FFD60A"}
+
+// bg2Colors: drugi kolor gradientu tła (ciemne do ciemnych motywów, dwa jasne do jasnych).
+var bg2Colors = []string{"2D1B69", "0F3443", "5B247A", "1A3A2E", "4A1C1C", "1C2B4A", "FFE1EA", "DCEBFF"}
 
 // kolory motywu, wyliczane z tła przed każdą klatką
 var (
@@ -49,6 +54,8 @@ var (
 	blue, onGreen, onBlue, knob gfx.RGB
 	themed                      bool // wybrano inny akcent niż domyślny
 	bgCol                       = gfx.RGB{}
+	grad0, grad1                gfx.RGB // tło wyspy: gradient od grad0 do grad1 (bez gradientu oba równe bgCol)
+	gradDir                     int
 	soft                        = gfx.RGB{R: 205, G: 205, B: 212}
 	onAcc                       = gfx.RGB{}
 	placeH                      = gfx.RGB{R: 58, G: 58, B: 64}
@@ -100,6 +107,12 @@ func (l *look) fix() {
 	if l.Font < 0 || l.Font >= gfx.FamN {
 		l.Font = gfx.FamSystem
 	}
+	if _, ok := parseHex(l.Bg2); !ok {
+		l.Bg2 = bg2Colors[0]
+	}
+	if l.Grad < gfx.GradOff || l.Grad > gfx.GradDiagonal {
+		l.Grad = gfx.GradOff
+	}
 	if _, ok := parseHex(l.Bg); !ok {
 		l.Bg = d.Bg
 	}
@@ -118,6 +131,12 @@ func (l *look) fix() {
 func (l *look) Apply() {
 	gfx.Family = l.Font
 	bgCol, _ = parseHex(l.Bg)
+	grad0, grad1, gradDir = bgCol, bgCol, gfx.GradOff
+	if c2, ok := parseHex(l.Bg2); ok && l.Grad != gfx.GradOff {
+		// tło z gradientem; tam, gdzie potrzebny jeden kolor tła (kontrast tekstu, obwódki), środek gradientu
+		grad1, gradDir = c2, l.Grad
+		bgCol = blend(grad0, grad1, .5)
+	}
 	orange, _ = parseHex(l.Accent)
 	White = gfx.RGB{R: 255, G: 255, B: 255}
 	if lum(bgCol) > .55 {
@@ -157,7 +176,7 @@ func pct(v float32) string { return fmt.Sprintf("%d%%", int(v*100+.5)) }
 var sliders = []slider{
 	{"Opacity", .4, 1, .05, false, func(l *look) *float32 { return &l.Opacity }, pct},
 	{"Blur", .05, 1, .05, false, func(l *look) *float32 { return &l.Blur }, pct},
-	{"Corners", 0, 1, .05, false, func(l *look) *float32 { return &l.Corner }, pct},
+	{"Corners", 0, 2, .05, false, func(l *look) *float32 { return &l.Corner }, pct}, // ponad 100%: bardziej zaokrąglona
 	{"Size", .7, 1.6, .05, true, func(l *look) *float32 { return &l.Size }, pct},
 	{"Edge gap", 0, 80, 1, false, func(l *look) *float32 { return &l.Gap }, func(v float32) string { return fmt.Sprintf("%d px", int(v+.5)) }},
 	{"Position", -1, 1, .05, true, func(l *look) *float32 { return &l.Pos }, func(v float32) string {
@@ -264,9 +283,15 @@ func (is *Island) endHexEdit(keep bool) {
 }
 
 func (is *Island) setColor(which int, hex string) {
-	if which == 0 {
+	switch which {
+	case 0:
 		is.Cfg.Look.Bg = hex
-	} else {
+	case 2: // drugi kolor gradientu; wybór koloru włącza gradient
+		is.Cfg.Look.Bg2 = hex
+		if is.Cfg.Look.Grad == gfx.GradOff {
+			is.Cfg.Look.Grad = gfx.GradVertical
+		}
+	default:
 		is.Cfg.Look.Accent = hex
 	}
 	is.p.Save()

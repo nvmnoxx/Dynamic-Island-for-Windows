@@ -301,6 +301,9 @@ func (sw *setWin) sections() []ssec {
 		{kind: rChoice, title: Tr("Font"), desc: fontDesc(l.Font), opts: []string{Tr("Standard"), "Nothing", "Space Mono"}, sel: l.Font,
 			act: func(i int) { is.Cfg.Look.Font = i; is.p.Save() }},
 		{kind: rColors, title: Tr("Background"), colors: bgColors, val: l.Bg, act: func(i int) { is.Click("color", i) }},
+		{kind: rChoice, title: Tr("Gradient"), desc: Tr("The background blends into a second color"), opts: []string{Tr("Off"), Tr("Vertical"), Tr("Horizontal"), Tr("Diagonal")}, sel: l.Grad,
+			act: func(i int) { is.Click("grad", i) }},
+		{kind: rColors, title: Tr("Second color"), colors: bg2Colors, val: l.Bg2, dim: l.Grad == gfx.GradOff, act: func(i int) { is.Click("color", 20+i) }},
 		{kind: rColors, title: Tr("Accent"), colors: accentColors, val: l.Accent, act: func(i int) { is.Click("color", 10+i) }},
 		{kind: rChoice, title: Tr("Navigation"), desc: Tr("With more than 9 pages, icons become dots"), opts: []string{Tr("Icons"), Tr("Dots"), Tr("None")}, sel: l.Nav, act: func(i int) { is.Click("navstyle", i) }},
 	}, note: fmt.Sprintf(Tr("Pages at the bottom of the island: icons, dots or nothing. With %s held, the scroll wheel moves to the next or previous page wherever the pointer is on the expanded island."), is.pageModName())})

@@ -21,22 +21,35 @@ type theme struct {
 	Accent string `json:"akcent"`
 	Font   int    `json:"czcionka"`
 	Round  bool   `json:"okragla_okladka"`
+	Grad   int    `json:"gradient,omitempty"` // tło jako gradient (kierunek), 0: jeden kolor
+	Bg2    string `json:"tlo2,omitempty"`     // drugi kolor gradientu
 }
 
 // builtinThemes: gotowe motywy w oknie ustawień. Pierwszy to domyślny wygląd wyspy.
 var builtinThemes = []theme{
-	{"Default", "000000", "FF9F0A", gfx.FamSystem, false},
-	{"Lime Night", "10120C", "C6E64A", gfx.FamSystem, true},
-	{"Deep Sea", "0B1A2C", "5AA9FF", gfx.FamSystem, false},
-	{"Nothing", "000000", "D71921", gfx.FamNothing, false},
-	{"Nothing Light", "F2F2F2", "D71921", gfx.FamNothing, false},
-	{"Space", "121214", "E4E4E7", gfx.FamMono, true},
+	{"Default", "000000", "FF9F0A", gfx.FamSystem, false, 0, ""},
+	{"Lime Night", "10120C", "C6E64A", gfx.FamSystem, true, 0, ""},
+	{"Deep Sea", "0B1A2C", "5AA9FF", gfx.FamSystem, false, 0, ""},
+	{"Nothing", "000000", "D71921", gfx.FamNothing, false, 0, ""},
+	{"Nothing Light", "F2F2F2", "D71921", gfx.FamNothing, false, 0, ""},
+	{"Space", "121214", "E4E4E7", gfx.FamMono, true, 0, ""},
+	{"Aurora", "0B1F33", "7CF5C8", gfx.FamSystem, true, gfx.GradDiagonal, "2D1B69"},
+	{"Sunset", "2A0F2E", "FFB86B", gfx.FamSystem, false, gfx.GradVertical, "5C1E1E"},
 }
 
 const (
 	maxThemes    = 24 // tyle własnych motywów
 	maxThemeName = 32 // znaków w nazwie
 )
+
+// lookTheme: motyw z bieżącego wyglądu.
+func lookTheme(name string, l *look) theme {
+	t := theme{name, strings.ToUpper(l.Bg), strings.ToUpper(l.Accent), l.Font, l.Round, l.Grad, ""}
+	if l.Grad != gfx.GradOff {
+		t.Bg2 = strings.ToUpper(l.Bg2)
+	}
+	return t
+}
 
 // themeName: nazwa do wyświetlenia (gotowy „Default” tłumaczymy, resztę zostawiamy).
 func themeName(t theme) string {
@@ -48,7 +61,8 @@ func themeName(t theme) string {
 
 // sameLook: motyw t wygląda dokładnie tak jak bieżące ustawienia.
 func (t theme) sameLook(l *look) bool {
-	return strings.EqualFold(t.Bg, l.Bg) && strings.EqualFold(t.Accent, l.Accent) && t.Font == l.Font && t.Round == l.Round
+	same := strings.EqualFold(t.Bg, l.Bg) && strings.EqualFold(t.Accent, l.Accent) && t.Font == l.Font && t.Round == l.Round && t.Grad == l.Grad
+	return same && (t.Grad == gfx.GradOff || strings.EqualFold(t.Bg2, l.Bg2))
 }
 
 // valid: kolory i czcionka mają sens; nazwa przycięta i bez znaków sterujących.
@@ -59,10 +73,16 @@ func (t *theme) valid() bool {
 	if _, ok := parseHex(t.Accent); !ok {
 		return false
 	}
-	if t.Font < 0 || t.Font >= gfx.FamN {
+	if t.Font < 0 || t.Font >= gfx.FamN || t.Grad < gfx.GradOff || t.Grad > gfx.GradDiagonal {
 		return false
 	}
-	t.Bg, t.Accent = strings.ToUpper(t.Bg), strings.ToUpper(t.Accent)
+	if _, ok := parseHex(t.Bg2); t.Grad != gfx.GradOff && !ok {
+		return false
+	}
+	if t.Grad == gfx.GradOff {
+		t.Bg2 = ""
+	}
+	t.Bg, t.Accent, t.Bg2 = strings.ToUpper(t.Bg), strings.ToUpper(t.Accent), strings.ToUpper(t.Bg2)
 	t.Name = cleanName(t.Name)
 	return t.Name != ""
 }
@@ -84,7 +104,10 @@ func cleanName(s string) string {
 // applyTheme ustawia wygląd z motywu (pozostałe ustawienia wyglądu zostają).
 func (is *Island) applyTheme(t theme) {
 	l := &is.Cfg.Look
-	l.Bg, l.Accent, l.Font, l.Round = t.Bg, t.Accent, t.Font, t.Round
+	l.Bg, l.Accent, l.Font, l.Round, l.Grad = t.Bg, t.Accent, t.Font, t.Round, t.Grad
+	if t.Grad != gfx.GradOff {
+		l.Bg2 = t.Bg2
+	}
 	l.fix()
 	is.p.Save()
 }
@@ -99,7 +122,7 @@ func (is *Island) saveTheme() int {
 	for {
 		name := fmt.Sprintf(Tr("My theme %d"), n)
 		if !is.hasTheme(name) {
-			is.Cfg.Themes = append(is.Cfg.Themes, theme{name, strings.ToUpper(l.Bg), strings.ToUpper(l.Accent), l.Font, l.Round})
+			is.Cfg.Themes = append(is.Cfg.Themes, lookTheme(name, l))
 			is.p.Save()
 			return len(is.Cfg.Themes) - 1
 		}
@@ -141,7 +164,7 @@ func (is *Island) exportThemes() []byte {
 	l := &is.Cfg.Look
 	list := is.Cfg.Themes
 	if len(list) == 0 {
-		list = []theme{{Tr("My theme"), strings.ToUpper(l.Bg), strings.ToUpper(l.Accent), l.Font, l.Round}}
+		list = []theme{lookTheme(Tr("My theme"), l)}
 	}
 	b, _ := json.MarshalIndent(themeFile{version.Name, list}, "", "  ")
 	return b
@@ -170,7 +193,7 @@ func (is *Island) importThemes(b []byte) (int, error) {
 		}
 		dup := false
 		for _, o := range is.Cfg.Themes {
-			if strings.EqualFold(o.Name, t.Name) && o.sameLook(&look{Bg: t.Bg, Accent: t.Accent, Font: t.Font, Round: t.Round}) {
+			if strings.EqualFold(o.Name, t.Name) && o.sameLook(&look{Bg: t.Bg, Accent: t.Accent, Font: t.Font, Round: t.Round, Grad: t.Grad, Bg2: t.Bg2}) {
 				dup = true
 			}
 		}
@@ -241,7 +264,16 @@ func drawThemeCard(c *gfx.Canvas, t theme, x, y, w, h float32, sel, hot bool) {
 	default:
 		c.Rect(x-1, y-1, w+2, h+2, 13, White, .12)
 	}
-	c.Rect(x, y, w, h, 12, bg, 1)
+	bg2, _ := parseHex(t.Bg2)
+	c.GradRect(x, y, w, h, 12, bg, bg2, t.Grad, 1)
+	if t.Grad != gfx.GradOff {
+		bg = blend(bg, bg2, .5)
+		if lum(bg) > .55 {
+			fg = gfx.RGB{R: 18, G: 18, B: 20}
+		} else {
+			fg = pure
+		}
+	}
 	// okładka: dwukolorowa, okrągła albo kwadratowa
 	ax, ay, as := x+11, y+11, float32(24)
 	light, dark := blend(acc, pure, .45), blend(acc, gfx.RGB{}, .35)

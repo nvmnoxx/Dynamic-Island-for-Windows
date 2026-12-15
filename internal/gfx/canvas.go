@@ -294,6 +294,52 @@ func (c *Canvas) Vgrad(x, y, w, h float32, col RGB, a0, a1 float32) {
 	}
 }
 
+// Kierunki gradientu tła (Look.Grad).
+const (
+	GradOff = iota
+	GradVertical
+	GradHorizontal
+	GradDiagonal
+)
+
+// GradAt: położenie 0..1 w gradiencie dla punktu (u, v) liczonego w ułamkach prostokąta.
+func GradAt(dir int, u, v float32) float32 {
+	switch dir {
+	case GradHorizontal:
+		return Clamp01(u)
+	case GradDiagonal:
+		return Clamp01((u + v) / 2)
+	}
+	return Clamp01(v)
+}
+
+// Mix: kolor pomiędzy a i b.
+func Mix(a, b RGB, t float32) RGB {
+	f := func(x, y uint8) uint8 { return uint8(float32(x)*(1-t) + float32(y)*t + .5) }
+	return RGB{f(a.R, b.R), f(a.G, b.G), f(a.B, b.B)}
+}
+
+// GradRect: zaokrąglony prostokąt wypełniony gradientem od c0 do c1 (np. podgląd tła motywu).
+func (c *Canvas) GradRect(x, y, w, h, r float32, c0, c1 RGB, dir int, alpha float32) {
+	if dir == GradOff {
+		c.Rect(x, y, w, h, r, c0, alpha)
+		return
+	}
+	X0, Y0, W, H := x*c.S+c.Ox, y*c.S+c.Oy, w*c.S, h*c.S
+	R := min(r*c.S, W/2, H/2)
+	al := alpha * c.Alpha * 255
+	for Y := max(0, int(Y0)); Y < min(c.H, int(Y0+H)+1); Y++ {
+		for X := max(0, int(X0)); X < min(c.W, int(X0+W)+1); X++ {
+			px, py := float32(X)+.5-X0, float32(Y)+.5-Y0
+			v := Clamp01(.5 - SDRound(px-W/2, py-H/2, W/2, H/2, R))
+			if v == 0 {
+				continue
+			}
+			c.put(Y*c.W+X, Mix(c0, c1, GradAt(dir, px/W, py/H)), uint32(al*v))
+		}
+	}
+}
+
 // pie rysuje wycinek koła od ułamka a do b obrotu (od godziny 12).
 func (c *Canvas) Pie(cx, cy, r, a, b float32, col RGB) {
 	cx, cy, r = cx*c.S+c.Ox, cy*c.S+c.Oy, r*c.S

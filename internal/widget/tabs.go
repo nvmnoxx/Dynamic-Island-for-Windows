@@ -29,8 +29,21 @@ var tabNames = []string{"Music", "Timer", "Stopwatch", "Alarm", "Notifications",
 // defaultHidden: strony, które trzeba najpierw włączyć (zbierają dane albo wymagają ustawienia), więc nowa strona nie jest widoczna od razu.
 func defaultHidden(p int) bool { return p == pgClip || p == pgCal || p == pgShelf }
 
+// firstTabs: strony włączone przy pierwszym uruchomieniu, w tej kolejności; resztę użytkownik dodaje sam.
+var firstTabs = []int{PgMedia, PgTimer, PgStop, pgAlarm, pgTodo, pgNotif}
+
 // fixTabs pilnuje, żeby każdy katalog był na liście dokładnie raz.
 func (is *Island) fixTabs() {
+	if len(is.Cfg.Tabs) == 0 { // pierwsze uruchomienie
+		for _, p := range firstTabs {
+			is.Cfg.Tabs = append(is.Cfg.Tabs, tabItem{p, true})
+		}
+		for _, p := range TabPages {
+			if !slices.Contains(firstTabs, p) {
+				is.Cfg.Tabs = append(is.Cfg.Tabs, tabItem{p, false})
+			}
+		}
+	}
 	var out []tabItem
 	seen := map[int]bool{}
 	for _, t := range is.Cfg.Tabs {
