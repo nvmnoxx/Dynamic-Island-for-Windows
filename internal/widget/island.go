@@ -333,6 +333,8 @@ type Island struct {
 	shelfPos                   spring              // przewinięcie półki (w kafelkach ×100)
 	fileMeta                   map[string]fileMeta // rozmiary plików z półki (tylko w pamięci)
 	thumbs                     map[string]*thumb   // podglądy plików z półki (tylko w pamięci)
+	grab                       shelfGrab           // wciśnięty kafelek pliku
+	dragOut                    string              // plik, który platforma ma zacząć przeciągać poza wyspę
 	swOpen                     int                 // kategoria, którą ma pokazać okno ustawień po otwarciu
 	wSet                       bool                // na stronie wody zamiast wykresu widać ustawienia
 	wx                         *weather.Now
@@ -1288,6 +1290,7 @@ func (is *Island) Mouse(x, y float32) {
 	if is.dragging {
 		is.drag()
 	}
+	is.dragTile()
 }
 
 func (is *Island) drag() {
@@ -1336,8 +1339,12 @@ func (is *Island) Clickable() bool {
 
 func (is *Island) Press() {
 	is.down = ""
+	is.grab = shelfGrab{}
 	if z := is.zoneAt(); z != nil {
 		is.down, is.downArg = z.id, z.arg
+		if z.id == "shelfopen" {
+			is.grabTile(z.arg)
+		}
 		if z.id == "truler" {
 			if is.tedit != nil {
 				is.endTimerEdit(true)
@@ -1356,6 +1363,7 @@ func (is *Island) Press() {
 }
 
 func (is *Island) Release() {
+	is.grab.active = false
 	if is.dragging {
 		is.dragging, is.down = false, ""
 		if is.dragRul {

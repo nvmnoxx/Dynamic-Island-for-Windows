@@ -709,7 +709,10 @@ func Run() {
 	if winapi.PSetDpiCtx.Find() == nil {
 		winapi.PSetDpiCtx.Call(^uintptr(3)) // PER_MONITOR_AWARE_V2 (-4)
 	}
-	winapi.PCoInitializeEx.Call(0, 2)
+	// OLE (zawiera COM w trybie STA): potrzebne do przeciągania plików z półki do innych programów
+	if r, _, _ := winapi.POleInitialize.Call(0); int32(r) < 0 {
+		winapi.PCoInitializeEx.Call(0, 2)
+	}
 	if winapi.Uxtheme.Load() == nil { // menu zgodne z ciemnym motywem
 		if p, _, _ := winapi.PGetProcAddress.Call(winapi.Uxtheme.Handle(), 135); p != 0 {
 			syscall.SyscallN(p, 1)
@@ -843,6 +846,9 @@ func (a *app) loop() {
 		a.is.Bass = math.Float32frombits(bassBits.Load())
 		bassWant.Store(a.is.ArtA.To > 0) // tło w kolorze okładki: strona muzyki albo mała wyspa z napisami
 		a.is.Mouse(a.cursor())
+		if p := a.is.TakeDragOut(); p != "" {
+			a.dragOut(p)
+		}
 		a.syncHotkeys()
 		a.is.Tick(now, dt)
 		if on := (a.is.Key == widget.ViewKey{Kind: widget.VPage, Sub: widget.PgMedia}); on != mediaPage.Load() {

@@ -520,6 +520,44 @@ func (is *Island) shelfTile(c *gfx.Canvas, i int, path string, x, y float32) {
 	c.Text(x+w/2, sy, gfx.Ellipsis(sub, 11, gfx.Reg, w-14), 11, gfx.Reg, .5, gray, 1)
 }
 
+// shelfGrab: wciśnięty kafelek; po przesunięciu kursora zaczyna się przeciąganie pliku poza wyspę.
+type shelfGrab struct {
+	i      int
+	x, y   float32
+	active bool
+}
+
+// grabTile: wciśnięcie na kafelku pliku (Press).
+func (is *Island) grabTile(i int) { is.grab = shelfGrab{i, is.mx, is.my, true} }
+
+// dragTile: kursor odjechał z wciśniętym przyciskiem: plik idzie do przeciągania przez Windows
+// (do folderu, programu muzycznego, maila); kliknięcie już się nie liczy.
+func (is *Island) dragTile() {
+	g := &is.grab
+	if !g.active || abs(is.mx-g.x)+abs(is.my-g.y) < 7 {
+		return
+	}
+	g.active = false
+	if g.i >= 0 && g.i < len(is.Cfg.Shelf) {
+		is.dragOut = is.Cfg.Shelf[g.i].Path
+		is.down = ""
+	}
+}
+
+// TakeDragOut: plik do przeciągnięcia poza wyspę (platforma zaczyna przeciąganie); "" gdy nic.
+func (is *Island) TakeDragOut() string {
+	p := is.dragOut
+	is.dragOut = ""
+	return p
+}
+
+// DragDone: Windows skończył przeciąganie (plik upuszczony albo anulowany).
+func (is *Island) DragDone() {
+	is.grab = shelfGrab{}
+	is.down = ""
+	is.stay = is.Now + 1500
+}
+
 // audioFile: muzyka ma zawsze ikonę zamiast podglądu.
 func audioFile(path string) bool {
 	_, g, _ := fileKind(path, false)

@@ -223,3 +223,35 @@ func TestFileKind(t *testing.T) {
 		t.Fatal(s)
 	}
 }
+
+// Wciśnięty kafelek przesunięty kursorem idzie do przeciągania poza wyspę, a kliknięcie się nie liczy.
+func TestShelfDragOut(t *testing.T) {
+	is, p := mk()
+	at := run(is, base, .5)
+	is.Mouse(0, 20)
+	is.ShelfDrop([]string{`C:\Users\Ola\song.wav`, `C:\Users\Ola\cover.png`})
+	at = run(is, at, 1.5)
+	frame(is, 1.5)
+	var z zone
+	for _, q := range is.zones {
+		if q.id == "shelfopen" && q.arg == 1 {
+			z = q
+		}
+	}
+	is.Mouse(z.x+20, z.y+20)
+	is.Press()
+	is.Mouse(z.x+22, z.y+21) // drgnięcie ręki to jeszcze kliknięcie
+	if is.TakeDragOut() != "" {
+		t.Fatal("za wcześnie")
+	}
+	is.Mouse(z.x+40, z.y+60)
+	if got := is.TakeDragOut(); got != `C:\Users\Ola\song.wav` || is.TakeDragOut() != "" {
+		t.Fatal("przeciąganie", got)
+	}
+	is.Release()
+	is.DragDone()
+	if logCount(p, `shelf:open:C:\Users\Ola\song.wav`) != 0 {
+		t.Fatal("po przeciągnięciu plik się nie otwiera")
+	}
+	_ = at
+}

@@ -52,6 +52,8 @@ var (
 	PGetSaveFileName = comdlg32.NewProc("GetSaveFileNameW")
 	PScreenToClient  = User32.NewProc("ScreenToClient")
 	PSHCreateItem    = shell32.NewProc("SHCreateItemFromParsingName")
+	PSHDoDragDrop    = shell32.NewProc("SHDoDragDrop")
+	POleInitialize   = ole32.NewProc("OleInitialize")
 	PGetDIBits       = Gdi32.NewProc("GetDIBits")
 	PGetObject       = Gdi32.NewProc("GetObjectW")
 	PSysMetricsDpi   = User32.NewProc("GetSystemMetricsForDpi")
