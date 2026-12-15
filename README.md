@@ -30,7 +30,14 @@ One portable `.exe` with no installer and no dependencies. Written in Go with no
 - **Weather:** pick your city and see a card with the weather now (temperature, high and low, sunrise and sunset, wind and humidity) next to a grid of the next 7 days or the next hours (switch between **Hours** and **Days**). The **Compact** layout (Settings → Weather) shows only the weather now and the next 4 hours. The data comes from [Open-Meteo](https://open-meteo.com), no account needed
 - **Clipboard:** the last 20 texts you copied, in memory only. Off until you turn it on (**Settings → Clipboard**). Click an entry to put it back on the clipboard. Texts that password managers mark as secret are skipped.
 - **Calendar:** your calendar from a read-only ICS link (for example the secret iCal address in Google Calendar), with a reminder 10 minutes before. The page shows the day, its events and the whole month; click a day to see its events. The **Compact** layout shows the week and the events of the chosen day. Recurring events and time zones are supported. Off until you add a link (**Settings → Calendar**).
-- **Files:** a shelf for files. Drop files on the island and they fall onto the shelf (only their location is remembered). Each file is a tile with a preview made by Windows, like in File Explorer (music files get an icon), its name and size. Click a tile to open the file; point at it to copy it to the clipboard (paste it with Ctrl+V into a folder, an email or a chat), show it in Explorer or take it off the shelf. The grid is 1 × 4 by default; set up to 6 rows and 8 columns in **Settings → Files**. Scroll or use the arrows to see more.
+- **Files:** a shelf for files. Drop files on the island and they fall onto the shelf (only their location is remembered). Each file is a tile with a preview made by Windows, like in File Explorer (music files get an icon), its name and size. Click a tile to open the file, or **drag it out of the island** and drop it where you need it: into a folder, an email, or straight into a program such as FL Studio, Premiere or Photoshop, without looking for the file on your disk. Point at a tile to copy the file to the clipboard (paste it with Ctrl+V), show it in Explorer or take it off the shelf. The grid is 1 × 5 by default; set up to 6 rows and 8 columns in **Settings → Files**. Scroll or use the arrows to see more.
+
+**Time zones, habits, calories and performance**
+- **Time zones:** clocks of the cities you choose (for example Warsaw, Tokyo, New York), as digital clocks or as dials that turn dark at night, with the day and the hour difference. Add cities in **Settings → Time zones**
+- **Habits:** a habit tracker with the last 7 days, today's progress and your streak. Tick a habit by hand, or pin a program to it (for example Blender or FL Studio): after the set number of minutes (15 by default) with that program in front, the day counts by itself. Set a reminder for any habit you haven't done yet that day
+- **Calories:** your meals for the day at set times. Click a meal to write what the dish is and how many calories it has, tick it when you've eaten, and see the day's total against your goal. Turn on reminders to be told when it's time for the next meal. Set the number of meals and their times in **Settings → Calories**
+- **Performance:** the load of the processor, graphics card, memory, disks and network with a chart of the last minute, plus read and write speed, download and upload, video memory, free memory and the free space on each drive
+- These pages are hidden at first: turn them on with **Show on the island** in their settings or add them in **Settings → Tabs**
 
 **Timer, stopwatch and alarms**
 - Timer on a scrolling ruler: use the scroll wheel or drag it, up to 2 hours, or type the time
@@ -49,7 +56,7 @@ One portable `.exe` with no installer and no dependencies. Written in Go with no
 - Background and accent colors, a gradient background (vertical, horizontal or diagonal), opacity, background blur, corners (up to 200% for an extra round island), size, position and edge gap
 - Always visible, visible only while something is active, or fully hidden until you point at the top edge
 - English and Polish
-- **Settings window:** all options in one window with a sidebar, search and its own title bar. Open it from the right-click menu (*Settings…*) or with the window button next to the settings tabs on the island. In **Tabs**, every page is a tile with a small preview: drag tiles between *On* and *Available*, and within *On* to change the order. The settings on the island stay as they are
+- **Settings window:** all options in one window with a sidebar (the program's settings under *App*, the settings of each page under *Tabs*), search and its own title bar. Open it from the right-click menu (*Settings…*) or with the window button next to the settings tabs on the island. In **Tabs**, every page is a tile with a small preview: drag tiles between *On* and *Available*, and within *On* to change the order. The settings on the island stay as they are
 - A welcome screen shows what's new the first time a new version starts
 
 **Updates**
@@ -71,6 +78,8 @@ One portable `.exe` with no installer and no dependencies. Written in Go with no
 
 ![Calendar, files, Discord pictures, the Nothing font and a gradient theme](docs/new.png)
 
+![Time zones, habits, calories and performance](docs/more.png)
+
 ## Download
 
 1. Open [Releases](../../releases) and download `Dynamic Island.exe`.
@@ -87,7 +96,9 @@ Requirements: Windows 11, 64-bit.
 - **Switch pages** with **Ctrl + scroll wheel**: hold Ctrl and turn the wheel anywhere on the expanded island to go to the next or previous page, quickly and without aiming at small buttons. It never touches the volume, timer or lists. You can also click the icons or dots at the bottom. You can pick Alt or Shift instead of Ctrl in **Settings → Shortcuts**.
 - **Mini island:** with the mini island on, hold **Ctrl and click** the island to expand it.
 - **Settings** are under the last icon, or in their own window: right-click the island and choose **Settings…**. There you can also turn on *Start with Windows*. In the window, type in the search box to find any option.
-- **Pages:** at first the island shows Music, Timer, Stopwatch, Alarm, To-Do and Notifications. Water, Weather, Clipboard, Calendar and Files are there too: add them and choose their order by dragging tiles in **Settings → Tabs** (in the window) or in **Settings → General** (on the island). Clipboard, Calendar and Files also appear when you turn them on or drop a file.
+- **Pages:** at first the island shows Music, Timer, Stopwatch, Alarm, To-Do and Notifications. Water, Weather, Clipboard, Calendar, Files, Time zones, Habits, Calories and Performance are there too: add them and choose their order by dragging tiles in **Settings → Tabs** (in the settings window). Clipboard, Calendar and Files also appear when you turn them on or drop a file; Time zones and Habits when you add a city or a habit.
+- **Files:** drag a tile out of the island and drop it in a folder or a program to put the file there.
+- **Calories:** click the dish or the calories next to a meal, type, and press Enter. Click the circle when you've eaten.
 - **Weather:** on the weather page, click the city name and type a city, then press Enter and pick it from the list.
 - **Lyrics:** on the music page, click the speech bubble left of the controls. The island widens and shows the words of the song as it plays, and the small island shows the current line instead of the cover and title. Click the bubble again to hide them.
 - To switch between the island and the notch, open **Settings → Appearance → Style**.
@@ -117,7 +128,11 @@ Treat the Client Secret like a password and don't share it with anyone. The isla
 - With lyrics turned on, the program asks [LRCLIB](https://lrclib.net) for the words of the song that is playing. It sends only the title, artist and length of the song, and only while lyrics are on.
 - To make the lyrics background pulse with the bass, the program listens to the sound your PC plays (around 125 Hz), only while lyrics are shown (on the music page or the small island) and music is playing. The sound is only measured on your PC; it is never recorded, saved or sent.
 - With a city set, the weather page asks [Open-Meteo](https://open-meteo.com) for the weather. When you search for a city, the name you type is sent; after that only the city's coordinates are sent, and only while the weather page is open. No account and no key are needed.
-- Water reminders and the to-do list stay on your PC.
+- Water reminders, the to-do list, habits and meals stay on your PC.
+- Time zones: when you search for a city, the name you type is sent to [Open-Meteo](https://open-meteo.com), which gives back its time zone. The clocks themselves are counted on your PC.
+- Habits with a pinned program: once a second the program checks which program is in front, by its file name only (for example `blender.exe`), and only while some habit has a program pinned. Only the minutes of the pinned habit are saved. Time stops counting after 10 minutes without mouse or keyboard. Nothing is sent anywhere.
+- The performance page reads the load of your PC from Windows' own counters, only while the page is open. Nothing is saved or sent.
+- Dragging a file out of the island uses Windows' own drag and drop: the file stays where it is, and the program you drop it on decides whether to copy or link it.
 - The clipboard history stays in memory and is never written to disk or to the log. With a calendar link set, the program downloads that one address every 15 minutes (read-only). The link is saved in your settings file and is never shown or logged, so keep it private. The files shelf remembers only file locations. The previews of the files are made by Windows on your PC, the same way File Explorer makes them, and are kept in memory only.
 - The only other connection is to Discord, and only if you connect it. With Exact replies connected, pictures, GIFs and emoji from messages shown on the island are downloaded from Discord's own servers (cdn.discordapp.com and *.discordapp.net), kept in memory only and never logged. Turn this off in **Settings → Discord**.
 - Global shortcuts use Windows' own hotkey system: the program is told only about the combinations you set and never reads other keys.

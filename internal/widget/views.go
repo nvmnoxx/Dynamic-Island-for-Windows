@@ -400,6 +400,14 @@ func (is *Island) pageH(p int) float32 {
 		return is.calPageH()
 	case pgShelf:
 		return is.shelfPageH()
+	case pgWorld:
+		return is.worldPageH()
+	case pgHabit:
+		return is.habitPageH()
+	case pgFood:
+		return is.foodPageH()
+	case pgPerf:
+		return is.perfPageH()
 	case pgWater:
 		return is.waterPageH()
 	case pgWeather:
@@ -519,6 +527,14 @@ func (is *Island) pageWidth(p int) float32 {
 		return waterW
 	case p == pgWeather:
 		return is.weatherWidth()
+	case p == pgWorld:
+		return worldW
+	case p == pgHabit:
+		return habitW
+	case p == pgFood:
+		return foodW
+	case p == pgPerf:
+		return perfW
 	}
 	return pageW
 }
@@ -645,6 +661,14 @@ func (is *Island) drawBody(c *gfx.Canvas, q int, off float32, px, py int) {
 		is.pageWater(c)
 	case pgWeather:
 		is.pageWeather(c)
+	case pgWorld:
+		is.pageWorld(c)
+	case pgHabit:
+		is.pageHabits(c)
+	case pgFood:
+		is.pageFood(c)
+	case pgPerf:
+		is.pagePerf(c)
 	}
 }
 
@@ -1422,6 +1446,10 @@ func (is *Island) drawBanner(c *gfx.Canvas, n *Notif) {
 	case bs != nil:
 	case n.Kind == "cal":
 		bs = []b{{Tr("Open"), "bopen", 0}, {Tr("Close"), "bclose", 0}}
+	case n.Kind == "habit":
+		bs = []b{{Tr("Done"), "habitdone", 0}, {Tr("Close"), "bclose", 0}}
+	case n.Kind == "food":
+		bs = []b{{Tr("Eaten"), "foodeaten", 0}, {Tr("Close"), "bclose", 0}}
 	case n.Kind == "water":
 		bs = []b{{Tr("Drink"), "wdrink", 1}, {Tr("In 15 min"), "wsnooze", 0}}
 	case n.Update != "":

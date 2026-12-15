@@ -23,11 +23,11 @@ type tabItem struct {
 }
 
 // tabIcons i tabNames według numeru strony (pgMedia…pgWeather; 5 to ustawienia).
-var tabIcons = []string{"note", "timer", "stoper", "alarm", "bell", "gear", "drop", "todo", "cloud", "clip", "calendar", "tray"}
-var tabNames = []string{"Music", "Timer", "Stopwatch", "Alarm", "Notifications", "Settings", "Water", "To-Do", "Weather", "Clipboard", "Calendar", "Files"}
+var tabIcons = []string{"note", "timer", "stoper", "alarm", "bell", "gear", "drop", "todo", "cloud", "clip", "calendar", "tray", "globe", "habit", "food", "perf"}
+var tabNames = []string{"Music", "Timer", "Stopwatch", "Alarm", "Notifications", "Settings", "Water", "To-Do", "Weather", "Clipboard", "Calendar", "Files", "Time zones", "Habits", "Calories", "Performance"}
 
 // defaultHidden: strony, które trzeba najpierw włączyć (zbierają dane albo wymagają ustawienia), więc nowa strona nie jest widoczna od razu.
-func defaultHidden(p int) bool { return p == pgClip || p == pgCal || p == pgShelf }
+func defaultHidden(p int) bool { return !slices.Contains(firstTabs, p) }
 
 // firstTabs: strony włączone przy pierwszym uruchomieniu, w tej kolejności; resztę użytkownik dodaje sam.
 var firstTabs = []int{PgMedia, PgTimer, PgStop, pgAlarm, pgTodo, pgNotif}
@@ -277,4 +277,10 @@ func (is *Island) alarmEditor(c *gfx.Canvas, i int) {
 		c.Rect(34+cx, y+8, 1.6, 18, .8, White, 1)
 	}
 	is.pill(c, 18, 164, fw, 34, Tr("Done"), orange, onAcc, .94, "adone", 0)
+}
+
+// showPage: przełącznik „Pokaż na wyspie” w ustawieniach strony, która jest domyślnie ukryta.
+func (is *Island) showPage(p int) srow {
+	return srow{kind: rToggle, title: Tr("Show on the island"), desc: Tr("The page among the tabs of the expanded island"), on: is.tabOn(p),
+		act: func(int) { is.setTabOn(p, !is.tabOn(p)); is.p.Save() }}
 }

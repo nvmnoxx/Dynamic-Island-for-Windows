@@ -173,7 +173,11 @@ func (is *Island) endCity() {
 func (is *Island) searchCity() { is.findCity(is.cityEd.String()) }
 
 // findCity: wyszukiwanie miasta z wyspy albo z okna ustawień; wyniki trafiają do is.cities.
-func (is *Island) findCity(q string) {
+func (is *Island) findCity(q string) { is.findCityFor("", q) }
+
+// findCityFor szuka miasta dla pogody ("") albo dla zegara strefy czasowej ("clock").
+func (is *Island) findCityFor(kind, q string) {
+	is.cityFor = kind
 	if q = strings.TrimSpace(q); q != "" {
 		is.cityBusy, is.cities, is.cityNone, is.cityErr = true, nil, false, false
 		is.p.FindCity(q)

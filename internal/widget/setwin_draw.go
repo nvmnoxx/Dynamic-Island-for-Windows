@@ -93,7 +93,7 @@ var sideGroups = []struct {
 	secs  []int
 }{
 	{"App", []int{secThemes, secGeneral, secLook, secPages, secKeys, secUpdates}},
-	{"Tabs", []int{secMusic, secNotif, secDiscord, secWater, secWeather, secClipboard, secCalendar, secShelf}},
+	{"Tabs", []int{secMusic, secNotif, secDiscord, secWater, secWeather, secClipboard, secCalendar, secShelf, secWorld, secHabit, secFood, secPerf}},
 }
 
 const swGroupH = 28 // nagłówek grupy na pasku bocznym
@@ -107,7 +107,24 @@ func (sw *setWin) side(c *gfx.Canvas, secs []ssec, H float32) {
 		list += swGroupH + float32(len(g.secs))*(swItemH+2)
 	}
 	sw.sideMax = max(0, list-(bot-top))
-	sw.sideScr = min(sw.sideScr, sw.sideMax)
+	if sw.sideFor != sw.sec { // otwarta kategoria zawsze widoczna, np. po przycisku ustawień na stronie wyspy
+		sw.sideFor = sw.sec
+		yy := float32(0)
+		for _, g := range sideGroups {
+			yy += swGroupH
+			for _, i := range g.secs {
+				if i == sw.sec {
+					if yy+swItemH-sw.sideScr > bot-top {
+						sw.sideScr = yy + swItemH - (bot - top)
+					} else if yy-sw.sideScr < 0 {
+						sw.sideScr = yy - swGroupH
+					}
+				}
+				yy += swItemH + 2
+			}
+		}
+	}
+	sw.sideScr = max(0, min(sw.sideScr, sw.sideMax))
 	y := top - sw.sideScr
 	vis := func(y, h float32) bool { return y+h > top-1 && y < bot }
 	for _, g := range sideGroups {
@@ -137,6 +154,13 @@ func (sw *setWin) side(c *gfx.Canvas, secs []ssec, H float32) {
 			}
 			y += swItemH + 2
 		}
+	}
+	// lista dalej niż widać: krawędź zanika
+	if sw.sideScr < sw.sideMax {
+		c.Vgrad(0, bot-28, swSide-1, 28, SwBg(), 0, 1)
+	}
+	if sw.sideScr > 0 {
+		c.Vgrad(0, top, swSide-1, 20, SwBg(), 1, 0)
 	}
 	// zasłona przewiniętej listy nad i pod paskiem: nagłówek okna i stopka są rysowane na niej
 	c.Rect(0, swHead, swSide-1, top-swHead, 0, SwBg(), 1)
@@ -417,7 +441,11 @@ func (sw *setWin) row(c *gfx.Canvas, r *srow, x, y, w, h float32) {
 			c.Rect(x+12.5, cy-15.5, w-25, 31, 8, SwBg(), 1)
 		}
 		c.Rect(x+12, cy-16, w-24, 32, 8, White, map[bool]float32{true: .1, false: .07}[hot || f])
-		c.Icon("search", x+30, cy, 15, gray, 1)
+		ic := "search"
+		if r.icon != "" {
+			ic = r.icon
+		}
+		c.Icon(ic, x+30, cy, 15, gray, 1)
 		sw.textField(c, r.ed, x+46, cy, w-70, r.val, f)
 		return
 	}

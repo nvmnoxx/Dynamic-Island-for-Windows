@@ -782,6 +782,7 @@ func Run() {
 	worker("slider", sliderWorker)
 	worker("notifications", func() { notifWorker(a.post) })
 	worker("toasts", func() { toastWorker(a.post) })
+	worker("perf", func() { perfWorker(a.post) })
 
 	startDiscordLink(a.post)
 
@@ -802,7 +803,7 @@ func (a *app) loop() {
 		priv   uint32
 	}
 	last := time.Now()
-	var fgAt, topAt, battAt time.Time
+	var fgAt, topAt, battAt, appAt time.Time
 	for {
 		for {
 			r, _, _ := winapi.PPeekMessage.Call(uintptr(unsafe.Pointer(&msg)), 0, 0, 0, 1)
@@ -838,6 +839,10 @@ func (a *app) loop() {
 			battAt = now
 			a.is.SetBattery(readBattery())
 		}
+		if now.Sub(appAt) > time.Second {
+			appAt = now
+			a.watchApp()
+		}
 		if a.visible && now.Sub(topAt) > 1500*time.Millisecond {
 			topAt = now
 			winapi.PSetWindowPos.Call(a.hwnd, ^uintptr(0), 0, 0, 0, 0, 1|2|0x10|0x200)
@@ -845,6 +850,9 @@ func (a *app) loop() {
 		a.is.Peak = math.Float32frombits(peakBits.Load())
 		a.is.Bass = math.Float32frombits(bassBits.Load())
 		bassWant.Store(a.is.ArtA.To > 0) // tło w kolorze okładki: strona muzyki albo mała wyspa z napisami
+		perfWant.Store(a.is.WantPerf())
+		perfGPU.Store(a.is.PerfGPU())
+		perfEvery.Store(int64(a.is.PerfEvery()))
 		a.is.Mouse(a.cursor())
 		if p := a.is.TakeDragOut(); p != "" {
 			a.dragOut(p)

@@ -86,6 +86,7 @@ type platform interface {
 	ShelfCopy(path string)                                 // wkłada plik do schowka (Ctrl+V wkleja go w folderze, mailu, komunikatorze)
 	ShelfInfo(path string) (size int64, dir bool, ok bool) // rozmiar pliku i czy to folder; ok == false: nie ma go już na dysku
 	ShelfThumb(path string)                                // podgląd pliku od Windows w tle; wynik przez ThumbDone
+	Apps() []string                                        // pliki uruchomionych programów z oknami (do przypięcia nawyku)
 	FetchMedia(url string)                                 // pobiera obrazek z Discorda w tle; wynik przez MediaDone
 	SaveFile(name string, data []byte)                     // okno „Zapisz jako”; wynik przez FileSaved
 	OpenFile()                                             // okno „Otwórz” (plik z motywami); wynik przez FileOpened
@@ -126,43 +127,48 @@ type mutedApp struct {
 }
 
 type config struct {
-	Vis       int          `json:"widocznosc"`
-	HoverOpen bool         `json:"rozwijaj_po_najechaniu"`
-	NoNotifs  bool         `json:"bez_powiadomien"`
-	NoSound   bool         `json:"bez_dzwieku"`
-	Full      bool         `json:"na_pelnym_ekranie"`
-	SysVol    bool         `json:"kolko_glosnosc_systemu"`
-	Welcomed  bool         `json:"powitanie"`
-	Page      int          `json:"strona"`
-	Look      look         `json:"wyglad"`
-	MuteUntil int64        `json:"cisza_do"` // 0 = brak, -1 = do odwołania
-	Muted     []mutedApp   `json:"wyciszone"`
-	Warned    []string     `json:"ostrzezono"`         // o tych blokadach już powiadomiono
-	SkipWarn  []string     `json:"ukryte_ostrzezenia"` // te użytkownik ukrył
-	Timer     timerState   `json:"minutnik"`
-	Stop      stopwatch    `json:"stoper"`
-	Alarms    []alarm      `json:"alarmy"`
-	Seconds   bool         `json:"sekundy"`
-	Lang      string       `json:"jezyk"` // "" angielski, "pl" polski
-	Tabs      []tabItem    `json:"katalogi"`
-	Todo      []task       `json:"zadania"`
-	Water     water        `json:"woda"`
-	Weather   weather.Cfg  `json:"pogoda"`
-	WxView    int          `json:"pogoda_widok"`     // wxFull albo wxCompact
-	Lyrics    bool         `json:"napisy"`           // napisy do muzyki z LRCLIB
-	NoClock   bool         `json:"bez_zegara"`       // data i godzina ukryte
-	ClipOn    bool         `json:"historia_schowka"` // zapamiętuj skopiowane teksty (tylko w pamięci)
-	Cal       calendar.Cfg `json:"kalendarz"`
-	CalView   int          `json:"kalendarz_widok"` // calFull albo calCompact
-	Shelf     []shelfItem  `json:"polka"`
-	ShelfOff  bool         `json:"bez_polki"`     // nie przyjmuj upuszczanych plików
-	ShelfRows int          `json:"polka_wiersze"` // siatka plików: wiersze (1–6)
-	ShelfCols int          `json:"polka_kolumny"` // i kolumny (1–8); 0: domyślnie 1×5
-	PageMode  int          `json:"tryb_stron"`    // pageActive albo pageStatic: co otworzyć po rozwinięciu
-	Mini      bool         `json:"mini"`          // malutka wyspa, rozwijana tylko kliknięciem ze skrótem
-	Keys      keys         `json:"skroty"`
-	Themes    []theme      `json:"motywy"`                // własne motywy
-	NoDcMedia bool         `json:"bez_obrazkow_discorda"` // nie pobieraj obrazków, GIF-ów i emotek z Discorda
+	Vis        int          `json:"widocznosc"`
+	HoverOpen  bool         `json:"rozwijaj_po_najechaniu"`
+	NoNotifs   bool         `json:"bez_powiadomien"`
+	NoSound    bool         `json:"bez_dzwieku"`
+	Full       bool         `json:"na_pelnym_ekranie"`
+	SysVol     bool         `json:"kolko_glosnosc_systemu"`
+	Welcomed   bool         `json:"powitanie"`
+	Page       int          `json:"strona"`
+	Look       look         `json:"wyglad"`
+	MuteUntil  int64        `json:"cisza_do"` // 0 = brak, -1 = do odwołania
+	Muted      []mutedApp   `json:"wyciszone"`
+	Warned     []string     `json:"ostrzezono"`         // o tych blokadach już powiadomiono
+	SkipWarn   []string     `json:"ukryte_ostrzezenia"` // te użytkownik ukrył
+	Timer      timerState   `json:"minutnik"`
+	Stop       stopwatch    `json:"stoper"`
+	Alarms     []alarm      `json:"alarmy"`
+	Seconds    bool         `json:"sekundy"`
+	Lang       string       `json:"jezyk"` // "" angielski, "pl" polski
+	Tabs       []tabItem    `json:"katalogi"`
+	Todo       []task       `json:"zadania"`
+	Water      water        `json:"woda"`
+	Weather    weather.Cfg  `json:"pogoda"`
+	WxView     int          `json:"pogoda_widok"`     // wxFull albo wxCompact
+	Lyrics     bool         `json:"napisy"`           // napisy do muzyki z LRCLIB
+	NoClock    bool         `json:"bez_zegara"`       // data i godzina ukryte
+	ClipOn     bool         `json:"historia_schowka"` // zapamiętuj skopiowane teksty (tylko w pamięci)
+	Cal        calendar.Cfg `json:"kalendarz"`
+	CalView    int          `json:"kalendarz_widok"` // calFull albo calCompact
+	Clocks     []worldClock `json:"zegary"`          // strefy czasowe: miasta
+	ClockStyle int          `json:"zegary_styl"`     // clockDigit albo clockDial
+	Habits     []habit      `json:"nawyki"`
+	Food       food         `json:"kalorie"`
+	Perf       perfCfg      `json:"wydajnosc"`
+	Shelf      []shelfItem  `json:"polka"`
+	ShelfOff   bool         `json:"bez_polki"`     // nie przyjmuj upuszczanych plików
+	ShelfRows  int          `json:"polka_wiersze"` // siatka plików: wiersze (1–6)
+	ShelfCols  int          `json:"polka_kolumny"` // i kolumny (1–8); 0: domyślnie 1×5
+	PageMode   int          `json:"tryb_stron"`    // pageActive albo pageStatic: co otworzyć po rozwinięciu
+	Mini       bool         `json:"mini"`          // malutka wyspa, rozwijana tylko kliknięciem ze skrótem
+	Keys       keys         `json:"skroty"`
+	Themes     []theme      `json:"motywy"`                // własne motywy
+	NoDcMedia  bool         `json:"bez_obrazkow_discorda"` // nie pobieraj obrazków, GIF-ów i emotek z Discorda
 
 	NoUpdCheck bool   `json:"bez_sprawdzania_aktualizacji"`
 	AutoUpdate bool   `json:"aktualizuj_sam"`
@@ -201,10 +207,14 @@ const (
 	pgClip    // historia schowka
 	pgCal     // kalendarz
 	pgShelf   // półka na pliki
+	pgWorld   // strefy czasowe (zegary miast)
+	pgHabit   // śledzenie nawyków
+	pgFood    // licznik kalorii
+	pgPerf    // wydajność komputera
 )
 
 // tabPages: strony, które można ukryć i przestawiać w ustawieniach (bez ustawień, które są zawsze ostatnie).
-var TabPages = []int{PgMedia, PgTimer, PgStop, pgAlarm, pgNotif, pgWater, pgTodo, pgWeather, pgClip, pgCal, pgShelf}
+var TabPages = []int{PgMedia, PgTimer, PgStop, pgAlarm, pgNotif, pgWater, pgTodo, pgWeather, pgClip, pgCal, pgShelf, pgWorld, pgHabit, pgFood, pgPerf}
 
 const (
 	actNone = iota
@@ -344,6 +354,14 @@ type Island struct {
 	cityOn                     bool
 	cities                     []weather.City
 	cityBusy, cityErr          bool
+	cityFor                    string  // na co są wyniki wyszukiwania miasta: "" pogoda, "clock" zegar strefy czasowej
+	fgApp                      string  // program na pierwszym planie (nawyki z przypiętym programem)
+	habitAcc                   float32 // ułamek sekundy do policzenia w nawykach
+	hscroll                    int     // pierwszy widoczny nawyk
+	foodEdit                   int     // wpisywanie przy posiłku: 2*numer+1 opis dania, 2*numer+2 kalorie; 0 = nie
+	foodEd                     editor
+	fscroll                    int       // pierwszy widoczny posiłek
+	perf                       perfState // odczyty strony Wydajność
 	cityNone                   bool
 	prevVer                    string // wersja przed aktualizacją (ekran powitalny)
 	ascroll                    int
@@ -627,6 +645,8 @@ func (is *Island) Tick(t time.Time, dt float32) {
 	is.tickClip()
 	is.tickCalendar()
 	is.tickShelf()
+	is.tickHabits(dt)
+	is.tickFood()
 	if is.banner != nil {
 		if is.Hover && !is.banner.Sticky {
 			is.bannerUntil = max(is.bannerUntil, now+1500)
@@ -647,7 +667,7 @@ func (is *Island) Tick(t time.Time, dt float32) {
 		}
 		is.queue = is.queue[1:]
 	}
-	if is.open && !is.Hover && !is.dragging && is.tedit == nil && is.hexed == nil && is.dced == 0 && !is.lblOn && !is.todoOn && !is.cityOn && now-is.LeftAt > 700 && now > is.stay {
+	if is.open && !is.Hover && !is.dragging && is.tedit == nil && is.hexed == nil && is.dced == 0 && !is.lblOn && !is.todoOn && !is.cityOn && is.foodEdit == 0 && now-is.LeftAt > 700 && now > is.stay {
 		is.open = false
 	}
 	if is.tedit != nil && (!is.open || is.Cfg.Page != PgTimer) {
@@ -661,6 +681,9 @@ func (is *Island) Tick(t time.Time, dt float32) {
 	}
 	if is.cityOn && (!is.open || is.Cfg.Page != pgWeather) {
 		is.endCity()
+	}
+	if is.foodEdit != 0 && (!is.open || is.Cfg.Page != pgFood) {
+		is.endFood(true)
 	}
 	if d := is.t.YearDay(); d != is.todoDay { // nowy dzień: zrobione wczoraj zadania znikają
 		is.todoDay = d
@@ -1461,10 +1484,17 @@ func (is *Island) Click(id string, arg int) {
 	if id != "todoadd" && id != "todocheck" && id != "tododel" {
 		is.endTodo(true)
 	}
+	if id != "fooddish" && id != "foodkcal" {
+		is.endFood(true)
+	}
 	if id != "wxcity" && id != "wxpick" {
 		is.endCity()
 	}
 	switch id {
+	case "foodeat", "fooddish", "foodkcal", "foodsettings", "foodeaten":
+		is.clickFood(id, arg)
+	case "habitdo", "habitsettings", "habitdone":
+		is.clickHabit(id, arg)
 	case "todocheck", "tododel", "todoadd":
 		is.clickTodo(id, arg)
 	case "wdrink", "wsnooze", "won", "wset", "wgoal", "wglass", "wevery", "wundo":
@@ -1477,6 +1507,8 @@ func (is *Island) Click(id string, arg int) {
 		is.clickClip(id, arg)
 	case "wxcity", "wxpick", "wxrefresh", "wxview", "wxsettings":
 		is.clickWeather(id, arg)
+	case "worldsettings", "wcadd", "wcdel", "wcstyle":
+		is.clickWorld(id, arg)
 	case "swtabs": // ustawienia na wyspie: katalogi wybiera się w oknie ustawień
 		is.swOpen = secPages
 		is.p.Window("settings")
@@ -1889,6 +1921,7 @@ func (is *Island) FocusLost() {
 	is.endLabel()
 	is.endTodo(true)
 	is.endCity()
+	is.endFood(true)
 }
 
 func (is *Island) editor() *editor {
@@ -1900,6 +1933,9 @@ func (is *Island) editor() *editor {
 	}
 	if is.cityOn {
 		return &is.cityEd
+	}
+	if is.foodEdit != 0 {
+		return &is.foodEd
 	}
 	if is.dced != 0 {
 		return []*editor{&is.Dc.id, &is.Dc.secret}[is.dced-1]
@@ -1938,6 +1974,8 @@ func (is *Island) Keydown(vk int, ctrl bool) {
 			is.endTodo(false)
 		} else if is.cityOn {
 			is.endCity()
+		} else if is.foodEdit != 0 {
+			is.endFood(false)
 		} else if is.rep != nil {
 			is.replyBack()
 		}
@@ -1960,6 +1998,8 @@ func (is *Island) Keydown(vk int, ctrl bool) {
 			is.addTask() // pole zostaje otwarte na następne zadanie
 		} else if is.cityOn {
 			is.searchCity()
+		} else if is.foodEdit != 0 {
+			is.endFood(true)
 		} else {
 			is.sendReply()
 		}
@@ -2180,6 +2220,16 @@ func (is *Island) wheelPage(d int) bool {
 		case "clipuse", "clipdel":
 			if len(is.clips) > clipRows {
 				is.cscroll = max(0, min(is.cscroll-d, len(is.clips)-clipRows))
+				return true
+			}
+		case "foodeat", "fooddish", "foodkcal":
+			if len(is.Cfg.Food.Meals) > foodRows {
+				is.fscroll = max(0, min(is.fscroll-d, len(is.Cfg.Food.Meals)-foodRows))
+				return true
+			}
+		case "habitdo":
+			if len(is.Cfg.Habits) > habitRows {
+				is.hscroll = max(0, min(is.hscroll-d, len(is.Cfg.Habits)-habitRows))
 				return true
 			}
 		case "todocheck", "tododel":

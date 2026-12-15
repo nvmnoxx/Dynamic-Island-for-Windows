@@ -30,6 +30,7 @@ type Cfg struct {
 type City struct {
 	Name, Region string
 	Lat, Lon     float64
+	TZ           string // strefa czasowa IANA, np. Europe/Warsaw
 }
 
 // weatherNow: pogoda teraz i prognoza na najbliższe godziny.
@@ -143,7 +144,7 @@ func (wc *Client) FindCity(name, lang string) ([]City, error) {
 			}
 			reg += r.Country
 		}
-		out = append(out, City{Name: r.Name, Region: reg, Lat: r.Lat, Lon: r.Lon})
+		out = append(out, City{Name: r.Name, Region: reg, Lat: r.Lat, Lon: r.Lon, TZ: r.Timezone})
 	}
 	return out, nil
 }

@@ -60,6 +60,7 @@ func (n *nop) ShelfOpen(p string)       { n.log = append(n.log, "shelf:open:"+p)
 func (n *nop) ShelfReveal(p string)     { n.log = append(n.log, "shelf:reveal:"+p) }
 func (n *nop) ShelfCopy(p string)       { n.log = append(n.log, "shelf:copy:"+p) }
 func (n *nop) ShelfThumb(p string)      { n.thumbs = append(n.thumbs, p) }
+func (n *nop) Apps() []string           { return []string{"blender.exe", "FL64.exe", "Code.exe"} }
 func (n *nop) ShelfInfo(p string) (int64, bool, bool) {
 	if n.shelfGone[p] {
 		return 0, false, false
@@ -411,6 +412,48 @@ func Preview() {
 			is.cities = []weather.City{{Name: "Kraków", Region: "Małopolskie, Polska", Lat: 50, Lon: 20}, {Name: "Krakow", Region: "Wisconsin, USA", Lat: 44, Lon: -88}}
 		},
 		"1t_wxnone": func(is *Island) { page(is, pgWeather) },
+		"3a_world": func(is *Island) {
+			is.Cfg.Clocks = sampleClocks()
+			is.setTabOn(pgWorld, true)
+			page(is, pgWorld)
+		},
+		"3b_worlddial": func(is *Island) {
+			is.Cfg.Clocks = sampleClocks()
+			is.Cfg.ClockStyle = clockDial
+			is.setTabOn(pgWorld, true)
+			page(is, pgWorld)
+		},
+		"3c_worldempty": func(is *Island) { is.setTabOn(pgWorld, true); page(is, pgWorld) },
+		"3d_habits": func(is *Island) {
+			sampleHabits(is)
+			page(is, pgHabit)
+		},
+		"3e_habitsempty": func(is *Island) { is.setTabOn(pgHabit, true); page(is, pgHabit) },
+		"3f_habitbanner": func(is *Island) {
+			sampleHabits(is)
+			is.Cfg.Habits[2].Remind = 14*60 + 1
+			is.tickHabits(0)
+		},
+		"3g_food": func(is *Island) {
+			sampleFood(is)
+			page(is, pgFood)
+		},
+		"3h_foodedit": func(is *Island) {
+			sampleFood(is)
+			page(is, pgFood)
+			is.Click("fooddish", 2)
+			is.Typed("Pasta with pesto")
+		},
+		"3i_foodbanner": func(is *Island) {
+			sampleFood(is)
+			is.Cfg.Food.Meals[2].At = 14 * 60
+			is.tickFood()
+		},
+		"3j_perf": func(is *Island) {
+			samplePerf(is)
+			page(is, pgPerf)
+		},
+		"3k_perfwait": func(is *Island) { is.setTabOn(pgPerf, true); page(is, pgPerf) },
 		"1u2_wxcompact": func(is *Island) {
 			is.Cfg.Weather = weather.Cfg{City: "Warszawa", Region: "Mazowieckie, Polska"}
 			is.Cfg.WxView = wxCompact
@@ -804,10 +847,17 @@ func Preview() {
 			sw.click(zone{id: "swtheme", arg: themeSave})
 		}),
 		"sj_setthemeslight": sec(secThemes, func(is *Island, sw *setWin) { is.applyTheme(builtinThemes[4]) }),
-		"sk_setfiles":       sec(secShelf, func(is *Island, sw *setWin) { is.Cfg.ShelfRows, is.Cfg.ShelfCols = 2, 5 }),
-		"w1_welcome":        func(is *Island) Panel { is.prevVer = "1.3"; return NewWelcome(is) },
-		"w2_welcome":        func(is *Island) Panel { w := NewWelcome(is); w.page = 1; return w },
-		"w3_welcome":        func(is *Island) Panel { is.prevVer = ""; return NewWelcome(is) },
+		"sl_setworld":       sec(secWorld, func(is *Island, sw *setWin) { is.Cfg.Clocks = sampleClocks()[:3] }),
+		"sm_sethabits": sec(secHabit, func(is *Island, sw *setWin) {
+			sampleHabits(is)
+			sw.pickApp(1)
+		}),
+		"sn_setfood":  sec(secFood, func(is *Island, sw *setWin) { sampleFood(is) }),
+		"so_setperf":  sec(secPerf, nil),
+		"sk_setfiles": sec(secShelf, func(is *Island, sw *setWin) { is.Cfg.ShelfRows, is.Cfg.ShelfCols = 2, 5 }),
+		"w1_welcome":  func(is *Island) Panel { is.prevVer = "1.3"; return NewWelcome(is) },
+		"w2_welcome":  func(is *Island) Panel { w := NewWelcome(is); w.page = 1; return w },
+		"w3_welcome":  func(is *Island) Panel { is.prevVer = ""; return NewWelcome(is) },
 	}
 	for n, f := range wins {
 		is := mk(func(*Island) {})
@@ -840,6 +890,52 @@ func Preview() {
 
 // sampleRelease: wydanie zawsze nowsze od programu, inaczej podgląd nie pokaże banera.
 // sampleWater: dzisiejsze szklanki w ostatnich godzinach (1,1 l z 1,5 l), przypomnienia włączone.
+// sampleClocks: cztery miasta, nazwy w języku podglądu (tak jak podaje je Open-Meteo).
+func sampleClocks() []worldClock {
+	if Polish.Load() {
+		return []worldClock{{"Warszawa", "Mazowieckie, Polska", "Europe/Warsaw"}, {"Tokio", "Japonia", "Asia/Tokyo"},
+			{"Nowy Jork", "Nowy Jork, USA", "America/New_York"}, {"Londyn", "Anglia, Wielka Brytania", "Europe/London"}}
+	}
+	return []worldClock{{"Warsaw", "Masovia, Poland", "Europe/Warsaw"}, {"Tokyo", "Japan", "Asia/Tokyo"},
+		{"New York", "New York, United States", "America/New_York"}, {"London", "England, United Kingdom", "Europe/London"}}
+}
+
+// sampleHabits: cztery nawyki, dwa z przypiętym programem, różne serie.
+func sampleHabits(is *Island) {
+	day := func(k int) int { return dayKey(is.t.AddDate(0, 0, -k)) }
+	is.Cfg.Habits = []habit{
+		{Name: "Blender 3D", App: "blender.exe", AppMin: 15, Done: []int{day(6), day(5), day(3), day(2), day(1)}, Used: 9 * 60, UsedDay: day(0)},
+		{Name: "FL Studio", App: "FL64.exe", AppMin: 30, Done: []int{day(4), day(1), day(0)}, Used: 34 * 60, UsedDay: day(0)},
+		{Name: "Reading", Done: []int{day(6), day(5), day(4), day(3), day(2), day(1)}},
+		{Name: "Morning run", Done: []int{day(5), day(2)}, Remind: 7*60 + 1},
+	}
+	is.setTabOn(pgHabit, true)
+}
+
+func sampleFood(is *Island) {
+	today := dayKey(is.t)
+	is.Cfg.Food = food{Goal: 2200, Remind: true, Meals: []meal{
+		{At: 8 * 60, Dish: "Oatmeal with banana", Kcal: 420, Eaten: today},
+		{At: 11 * 60, Dish: "Greek yogurt", Kcal: 180, Eaten: today},
+		{At: 14*60 + 30, Dish: "Chicken with rice", Kcal: 650},
+		{At: 19 * 60},
+	}}
+	is.setTabOn(pgFood, true)
+}
+
+// samplePerf: minuta odczytów z falującym obciążeniem.
+func samplePerf(is *Island) {
+	is.setTabOn(pgPerf, true)
+	for i := 0; i < perfKeep; i++ {
+		f := float64(i)
+		w := func(a, b, k float64) float32 { return float32(a + b*math.Sin(f*k) + b/2*math.Sin(f*k*2.7+1)) }
+		is.SetPerf(PerfSample{CPU: w(28, 12, .21), Threads: 16, Procs: 284, Uptime: 52 * time.Hour, GPU: w(41, 22, .13), GPUMem: 3 << 30,
+			RAMUsed: uint64(float64(9.4*(1<<30)) + float64(w(0, 2e8, .05))), RAMTotal: 16 << 30, Disk: max(0, w(6, 8, .4)), DiskR: 12.4e6, DiskW: 3.1e6,
+			NetRx: float64(max(2e5, w(3e6, 2.5e6, .3))), NetTx: float64(max(3e4, w(4e5, 3e5, .5))),
+			Drives: []PerfDrive{{"C:", 182 << 30, 512 << 30}, {"D:", 41 << 30, 1000 << 30}, {"E:", 690 << 30, 931 << 30}}})
+	}
+}
+
 func sampleWater(is *Island) {
 	w := is.waterToday()
 	w.On, w.Asked = true, is.Now-40*60000

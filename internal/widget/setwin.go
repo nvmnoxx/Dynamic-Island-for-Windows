@@ -176,12 +176,15 @@ type setWin struct {
 	q       editor // wyszukiwarka
 	city    editor
 	cal     editor  // pole na link ICS kalendarza
+	wcity   editor  // szukanie miasta dla zegara strefy czasowej
+	habit   editor  // nazwa nowego nawyku
 	tname   editor  // nazwa zapisywanego motywu
 	focus   *editor // pole, do którego trafia pisanie
 	scroll  float32
 	maxScr  float32
 	sideScr float32 // przewinięcie paska bocznego w niskim oknie
 	sideMax float32
+	sideFor int // kategoria, do której ostatnio przewinięto pasek boczny
 	h       float32
 	rows    []srow // wiersze z ostatniej klatki; strefa „swrow” wskazuje numer wiersza
 	drag    int    // przeciągany suwak: numer wiersza + 1
@@ -192,7 +195,9 @@ type setWin struct {
 	cols    int      // kafelków w rzędzie
 	rec     int      // nagrywany skrót (-1: żaden)
 	recMsg  string
-	naming  int // własny motyw, któremu właśnie nadajemy nazwę (-1: żaden)
+	naming  int      // własny motyw, któremu właśnie nadajemy nazwę (-1: żaden)
+	appFor  int      // nawyk, dla którego wybieramy program (-1: żaden)
+	apps    []string // uruchomione programy do wyboru
 	done    bool
 }
 
@@ -202,7 +207,7 @@ func NewSetWin(is *Island) *setWin {
 	is.swOpen = 0
 	is.themeMsg = ""
 	return &setWin{is: is, sec: sec, q: editor{kind: "search"}, city: editor{kind: "city"}, cal: editor{kind: "cal"},
-		tname: editor{kind: "theme"}, rec: -1, naming: -1, tdrag: tabDrag{id: -1}}
+		tname: editor{kind: "theme"}, wcity: editor{kind: "city"}, habit: editor{kind: "habit"}, rec: -1, naming: -1, appFor: -1, tdrag: tabDrag{id: -1}}
 }
 
 func (sw *setWin) Size() (w, h, minW, minH float32) { return swW, swH, swMinW, swMinH }
@@ -222,6 +227,10 @@ const (
 	secClipboard
 	secCalendar
 	secShelf
+	secWorld
+	secHabit
+	secFood
+	secPerf
 	secDiscord
 	secUpdates
 	secAbout // w stopce paska, nie na liście
@@ -438,6 +447,7 @@ func (sw *setWin) sections() []ssec {
 		{kind: rField, val: Tr("Search for a city and press Enter"), ed: &sw.city, act: func(int) { sw.focus = &sw.city }},
 	}, note: Tr("Weather comes from Open-Meteo. Only the city name and its coordinates are sent.")}
 	switch {
+	case is.cityFor != "":
 	case is.cityBusy:
 		find.rows = append(find.rows, srow{kind: rInfo, title: Tr("Searching…")})
 	case is.cityErr:
@@ -446,6 +456,9 @@ func (sw *setWin) sections() []ssec {
 		find.rows = append(find.rows, srow{kind: rInfo, title: Tr("No city found")})
 	}
 	for i, c := range is.cities {
+		if is.cityFor != "" {
+			break
+		}
 		find.rows = append(find.rows, srow{kind: rPick, icon: "nav", title: c.Name, desc: c.Region, on: c.Name == wc.City && c.Region == wc.Region,
 			act: func(int) { is.Click("wxpick", i); sw.city.txt, sw.city.cur = nil, 0 }})
 	}
@@ -509,6 +522,36 @@ func (sw *setWin) sections() []ssec {
 			{kind: rStep, title: Tr("Columns"), val: strconv.Itoa(sc), act: func(s int) { is.setShelfGrid(sr, sc+s*2-3) }},
 		}, note: Tr("1 × 5 by default, up to 6 × 8. More files than fit: scroll with the wheel or the arrows.")},
 	}}
+
+	// strefa czasowa
+	wcl := sgroup{title: Tr("Cities"), note: Tr("Find a city to add its clock. The city name you type is sent to Open-Meteo, which gives back its time zone; the time is counted on your PC.")}
+	for i, z := range cfg.Clocks {
+		wcl.rows = append(wcl.rows, srow{kind: rButton, icon: "globe", title: z.Name, desc: z.Region, val: Tr("Remove"), act: click("wcdel", i)})
+	}
+	if len(cfg.Clocks) < maxClocks {
+		wcl.rows = append(wcl.rows, srow{kind: rField, val: Tr("Search for a city and press Enter"), ed: &sw.wcity, act: func(int) { sw.focus = &sw.wcity }})
+	}
+	if is.cityFor == "clock" {
+		switch {
+		case is.cityBusy:
+			wcl.rows = append(wcl.rows, srow{kind: rInfo, title: Tr("Searching…")})
+		case is.cityErr:
+			wcl.rows = append(wcl.rows, srow{kind: rInfo, title: Tr("Couldn't connect. Try again.")})
+		case is.cityNone:
+			wcl.rows = append(wcl.rows, srow{kind: rInfo, title: Tr("No city found")})
+		}
+		for i, c := range is.cities {
+			wcl.rows = append(wcl.rows, srow{kind: rPick, icon: "plus", title: c.Name, desc: c.Region, act: func(int) { is.Click("wcadd", i); sw.wcity = editor{kind: "city"} }})
+		}
+	}
+	out[secWorld] = ssec{name: Tr("Time zones"), icon: "globe", groups: []sgroup{
+		{rows: []srow{is.showPage(pgWorld), {kind: rChoice, title: Tr("Clock style"), opts: []string{Tr("Digital"), Tr("Dial")}, sel: cfg.ClockStyle, act: func(i int) { is.Click("wcstyle", i) }}}},
+		wcl,
+	}}
+	out[secHabit] = is.habitSection(sw)
+	out[secHabit].groups[0].rows = append([]srow{is.showPage(pgHabit)}, out[secHabit].groups[0].rows...)
+	out[secFood] = is.foodSection(sw)
+	out[secPerf] = is.perfSection(sw)
 
 	// Discord
 	st, set := Tr("Not set up"), Tr("Set up")
@@ -861,7 +904,7 @@ func (sw *setWin) Key(vk int, ctrl bool) bool {
 	case 0x0D: // Enter
 		switch e {
 		case &sw.city:
-			sw.is.findCity(sw.city.String())
+			sw.is.findCityFor("", sw.city.String())
 		case &sw.cal:
 			sw.is.setCalURL(sw.cal.String())
 			if sw.is.calMsg == "" {
@@ -869,6 +912,11 @@ func (sw *setWin) Key(vk int, ctrl bool) bool {
 			}
 		case &sw.tname:
 			sw.endNaming(true)
+		case &sw.wcity:
+			sw.is.worldSearch(sw.wcity.String())
+		case &sw.habit:
+			sw.is.addHabit(sw.habit.String())
+			sw.habit = editor{kind: "habit"}
 		}
 	case 0x1B:
 		if e == &sw.tname {

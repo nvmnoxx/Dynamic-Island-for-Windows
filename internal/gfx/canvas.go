@@ -340,6 +340,29 @@ func (c *Canvas) GradRect(x, y, w, h, r float32, c0, c1 RGB, dir int, alpha floa
 	}
 }
 
+// Line: odcinek o grubości w z zaokrąglonymi końcami (np. wskazówki zegara).
+func (c *Canvas) Line(x0, y0, x1, y1, w float32, col RGB, alpha float32) {
+	ax, ay, bx, by := x0*c.S+c.Ox, y0*c.S+c.Oy, x1*c.S+c.Ox, y1*c.S+c.Oy
+	hw := w * c.S / 2
+	dx, dy := bx-ax, by-ay
+	l2 := dx*dx + dy*dy
+	al := alpha * c.Alpha * 255
+	for Y := max(0, int(min(ay, by)-hw)-1); Y < min(c.H, int(max(ay, by)+hw)+2); Y++ {
+		for X := max(0, int(min(ax, bx)-hw)-1); X < min(c.W, int(max(ax, bx)+hw)+2); X++ {
+			px, py := float32(X)+.5-ax, float32(Y)+.5-ay
+			t := float32(0)
+			if l2 > 0 {
+				t = Clamp01((px*dx + py*dy) / l2)
+			}
+			ex, ey := px-dx*t, py-dy*t
+			v := Clamp01(hw - float32(math.Sqrt(float64(ex*ex+ey*ey))) + .5)
+			if v > 0 {
+				c.put(Y*c.W+X, col, uint32(al*v))
+			}
+		}
+	}
+}
+
 // pie rysuje wycinek koła od ułamka a do b obrotu (od godziny 12).
 func (c *Canvas) Pie(cx, cy, r, a, b float32, col RGB) {
 	cx, cy, r = cx*c.S+c.Ox, cy*c.S+c.Oy, r*c.S
@@ -793,4 +816,38 @@ func (c *Canvas) FadeEdges(y, h, x0, x1, band float32, f func()) {
 	}
 	f()
 	copy(c.Mask[a:b], old)
+}
+
+// Spark: wykres historii (wartości 0–1, najnowsza po prawej, n miejsc na szerokości w): wypełnienie
+// gasnące ku dołowi i linia na górze.
+func (c *Canvas) Spark(x, y, w, h float32, v []float32, n int, col RGB, alpha float32) {
+	if len(v) < 2 || n < 2 {
+		return
+	}
+	step := w / float32(n-1)
+	x0 := x + w - step*float32(len(v)-1)
+	at := func(fx float32) float32 { // wartość w miejscu fx (w krokach od x0)
+		i := int(fx)
+		t := fx - float32(i)
+		if i >= len(v)-1 {
+			i, t = len(v)-2, 1
+		}
+		return Clamp01(v[i] + (v[i+1]-v[i])*t)
+	}
+	top, bot := y*c.S+c.Oy, (y+h)*c.S+c.Oy
+	for X := max(0, int(x0*c.S+c.Ox)); X < min(c.W, int(math.Ceil(float64((x+w)*c.S+c.Ox)))); X++ {
+		fx := ((float32(X)+.5-c.Ox)/c.S - x0) / step
+		if fx < 0 {
+			continue
+		}
+		yv := top + (bot-top)*(1-at(fx))
+		for Y := max(0, int(yv)); Y < min(c.H, int(math.Ceil(float64(bot)))); Y++ {
+			t := Clamp01((float32(Y) + .5 - yv) / max(bot-yv, 1))
+			cov := Clamp01(float32(Y) + 1 - yv) // brzeg pod linią
+			c.put(Y*c.W+X, col, uint32((.26-.22*t)*cov*alpha*c.Alpha*255))
+		}
+	}
+	for i := 1; i < len(v); i++ {
+		c.Line(x0+step*float32(i-1), y+h*(1-Clamp01(v[i-1])), x0+step*float32(i), y+h*(1-Clamp01(v[i])), 1.5, col, alpha)
+	}
 }
