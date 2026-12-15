@@ -43,6 +43,9 @@ type Now struct {
 	WindDir     int     // stopnie
 	Min, Max    float64 // dziś
 	AQI         int     // europejski indeks jakości powietrza; -1 = brak
+	Sunrise     int64   // dzisiejszy wschód i zachód słońca (ms); 0 = brak
+	Sunset      int64
+	Offset      int64 // strefa czasowa miasta: przesunięcie od UTC w sekundach
 	Hours       []Hour
 	Days        []Day
 }
@@ -170,13 +173,15 @@ func (wc *Client) Forecast(lat, lon float64, now int64) (*Now, error) {
 			Min  []*float64 `json:"temperature_2m_min"`
 			Code []*float64 `json:"weather_code"`
 			Rain []*float64 `json:"precipitation_probability_max"`
+			Rise []int64    `json:"sunrise"`
+			Set  []int64    `json:"sunset"`
 		} `json:"daily"`
 		Offset int64 `json:"utc_offset_seconds"` // strefa czasowa miasta
 	}
 	ll := url.Values{"latitude": {fmt.Sprintf("%.4f", lat)}, "longitude": {fmt.Sprintf("%.4f", lon)}, "timezone": {"auto"}, "timeformat": {"unixtime"}}
 	q := url.Values{"current": {"temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,wind_direction_10m,is_day"},
 		"hourly":        {"temperature_2m,precipitation_probability,weather_code,is_day"},
-		"daily":         {"temperature_2m_max,temperature_2m_min,weather_code,precipitation_probability_max"},
+		"daily":         {"temperature_2m_max,temperature_2m_min,weather_code,precipitation_probability_max,sunrise,sunset"},
 		"forecast_days": {strconv.Itoa(Days)}}
 	for k, x := range ll {
 		q[k] = x
@@ -201,7 +206,10 @@ func (wc *Client) Forecast(lat, lon float64, now int64) (*Now, error) {
 	}
 	w := &Now{At: now, Temp: *v.Current.Temp, Feels: f(v.Current.Feels, *v.Current.Temp), Humidity: int(f(v.Current.Humidity, 0)),
 		Code: int(f(v.Current.Code, 0)), Day: f(v.Current.IsDay, 1) != 0, Wind: f(v.Current.Wind, 0), WindDir: int(f(v.Current.WindDir, 0)),
-		Min: math.NaN(), Max: math.NaN(), AQI: -1}
+		Min: math.NaN(), Max: math.NaN(), AQI: -1, Offset: v.Offset}
+	if len(v.Daily.Rise) > 0 && len(v.Daily.Set) > 0 {
+		w.Sunrise, w.Sunset = v.Daily.Rise[0]*1000, v.Daily.Set[0]*1000
+	}
 	if len(v.Daily.Max) > 0 && len(v.Daily.Min) > 0 {
 		w.Min, w.Max = f(v.Daily.Min[0], math.NaN()), f(v.Daily.Max[0], math.NaN())
 	}

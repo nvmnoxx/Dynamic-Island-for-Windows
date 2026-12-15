@@ -411,6 +411,12 @@ func Preview() {
 			is.cities = []weather.City{{Name: "Kraków", Region: "Małopolskie, Polska", Lat: 50, Lon: 20}, {Name: "Krakow", Region: "Wisconsin, USA", Lat: 44, Lon: -88}}
 		},
 		"1t_wxnone": func(is *Island) { page(is, pgWeather) },
+		"1u2_wxcompact": func(is *Island) {
+			is.Cfg.Weather = weather.Cfg{City: "Warszawa", Region: "Mazowieckie, Polska"}
+			is.Cfg.WxView = wxCompact
+			is.wx = sampleWeather(is.Now)
+			page(is, pgWeather)
+		},
 		"1d_nav": func(is *Island) {
 			is.Cfg.Look.Nav = navDotsStyle
 			page(is, PgTimer)
@@ -845,6 +851,10 @@ func sampleWater(is *Island) {
 // sampleWeather: zachmurzenie, za kilka godzin deszcz, wieczorem pogodnie.
 func sampleWeather(now int64) *weather.Now {
 	w := &weather.Now{At: now, Temp: 12, Feels: 11, Humidity: 86, Code: 3, Day: true, Wind: 14, WindDir: 45, Min: 7, Max: 15, AQI: 32}
+	_, off := time.UnixMilli(now).Zone()
+	w.Offset = int64(off)
+	d0 := time.UnixMilli(now).Truncate(24 * time.Hour).UnixMilli()
+	w.Sunrise, w.Sunset = d0+(7*60+32)*60000-int64(off)*1000, d0+(15*60+24)*60000-int64(off)*1000
 	h := now / 3600000 * 3600000
 	for i := 0; i < weather.Hours; i++ {
 		code, rain := 3, []int{10, 20, 70, 90, 80, 50, 30, 15, 10, 0}[i]

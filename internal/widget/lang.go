@@ -333,4 +333,11 @@ var pl = map[string]string{
 	"Full":            "Pełny",
 	"Compact":         "Kompaktowy",
 	"Full: the day and the whole month. Compact: the week and the day's events": "Pełny: dzień i cały miesiąc. Kompaktowy: tydzień i wydarzenia dnia",
+	"Full: now, and the next days or hours. Compact: now and the next 4 hours":  "Pełny: teraz oraz kolejne dni albo godziny. Kompaktowy: teraz i 4 najbliższe godziny",
+	"H":                         "Maks.",
+	"L":                         "Min.",
+	"WIND":                      "WIATR",
+	"HUMIDITY":                  "WILGOTNOŚĆ",
+	"Choose a city in Settings": "Wybierz miasto w ustawieniach",
+	"Couldn't load the weather": "Nie udało się pobrać pogody",
 }

@@ -204,224 +204,275 @@ func (is *Island) clickWeather(id string, arg int) {
 	case "wxview": // prognoza: 0 godziny, 1 dni
 		is.Cfg.Weather.Days = arg == 1
 		is.p.Save()
+	case "wxsettings": // kompaktowa pogoda bez miasta: wybór w oknie ustawień
+		is.swOpen = secWeather
+		is.p.Window("settings")
 	}
 }
 
-func (is *Island) weatherPageH() float32 { return 232 + 50 }
+// Wygląd strony pogody (Ustawienia → Pogoda → Układ).
+const (
+	wxFull    = iota // karta z pogodą teraz i siatka dni albo godzin
+	wxCompact        // ikona, temperatura i cztery najbliższe godziny
+)
+
+func (is *Island) weatherWidth() float32 {
+	if is.Cfg.WxView == wxCompact {
+		return pageW
+	}
+	return weatherW
+}
+
+func (is *Island) weatherPageH() float32 {
+	if is.Cfg.WxView == wxCompact {
+		return 128 + 50
+	}
+	return 236 + 50
+}
+
+// cityTime: czas w mieście (strefa z Open-Meteo), sformatowany wzorem f.
+func cityTime(w *weather.Now, ms int64, f string) string {
+	return time.Unix(ms/1000+w.Offset, 0).UTC().Format(f)
+}
+
+// cityDate: data i godzina w mieście, np. „8 Dec, 14:05”.
+func cityDate(w *weather.Now, now int64) (string, string) {
+	t := time.Unix(now/1000+w.Offset, 0).UTC()
+	m := months[t.Month()-1]
+	if Polish.Load() {
+		m = monthsPL[t.Month()-1]
+	}
+	return fmt.Sprintf("%d %s,", t.Day(), m), t.Format("15:04")
+}
+
+// wxGlyph: ikona pogody w kółku z delikatną poświatą (duża ikona na karcie).
+func wxGlyph(c *gfx.Canvas, ic string, cx, cy, r float32) {
+	c.Circle(cx, cy, r, White, .05)
+	c.Circle(cx, cy, r*.78, White, .05)
+	c.Icon(ic, cx, cy, r*1.15, wxColor(ic), 1)
+}
 
 func (is *Island) pageWeather(c *gfx.Canvas) {
+	if is.Cfg.WxView == wxCompact {
+		is.weatherCompact(c)
+		return
+	}
 	cfg, w := &is.Cfg.Weather, is.wx
-	// miasto: kliknięcie otwiera pole wyszukiwania
-	name := cfg.City
-	if name == "" {
-		name = Tr("Choose a city")
-	}
-	if !is.cityOn {
-		ba := float32(0)
-		tw := gfx.Measure(name, 14, gfx.Semi)
-		if is.zone(14, 14, tw+52, 28, "wxcity", 0) {
-			ba = .08
+	const W = weatherW
+	// lewa karta: pogoda teraz
+	kx, ky, kw, kh := float32(14), float32(12), float32(wxLeft-14), float32(220)
+	c.Rect(kx-1, ky-1, kw+2, kh+2, 23, White, .1)
+	c.Rect(kx, ky, kw, kh, 22, bgCol, 1)
+	c.Rect(kx, ky, kw, kh, 22, White, .04)
+	switch {
+	case cfg.City == "":
+		c.Icon("cloudsun", kx+kw/2, ky+70, 40, White, .5)
+		for i, l := range gfx.Wrap(Tr("Type a city to see its weather."), 13, gfx.Reg, kw-40, 2) {
+			c.Text(kx+kw/2, ky+130+float32(i)*18, l, 13, gfx.Reg, .5, gray, 1)
 		}
-		c.Rect(14, 14, tw+52, 28, 14, White, ba)
-		c.Icon("nav", 30, 28, 13, White, .85)
-		c.Text(42, 33, name, 14, gfx.Semi, 0, White, 1)
-		c.Icon("down", 50+tw, 28, 12, White, .6)
-	} else {
-		is.cityField(c)
-	}
-	c.Rect(wxLeft+12, 18, 1, 190, 0, White, .12)
-	if is.cityOn || cfg.City == "" {
-		is.cityList(c)
-		if cfg.City == "" {
-			c.Text(22, 80, Tr("Type a city to see its weather."), 13, gfx.Reg, 0, gray, 1)
-			return
-		}
-	}
-	if w == nil {
+	case w == nil:
 		msg := Tr("Loading the weather…")
 		if is.wxErr {
 			msg = Tr("Couldn't load the weather. Check your internet connection.")
 		}
-		for i, l := range gfx.Wrap(msg, 13, gfx.Reg, wxLeft-40, 3) {
-			c.Text(22, 80+float32(i)*18, l, 13, gfx.Reg, 0, gray, 1)
+		for i, l := range gfx.Wrap(msg, 13, gfx.Reg, kw-40, 3) {
+			c.Text(kx+kw/2, ky+100+float32(i)*18, l, 13, gfx.Reg, .5, gray, 1)
 		}
+	default:
+		desc, ic := wxInfo(w.Code, w.Day)
+		wxGlyph(c, ic, kx+44, ky+46, 30)
+		tx := kx + kw - 18
+		c.Text(tx, ky+64, fmtTemp(w.Temp)+"C", 42, gfx.Semi, 1, White, 1)
+		c.Text(tx, ky+86, Tr("H")+" "+fmtTemp(w.Max)+"   "+Tr("L")+" "+fmtTemp(w.Min), 12, gfx.Reg, 1, gray, 1)
+		// opis wielkimi literami, obok wschód i zachód słońca
+		lines := gfx.Wrap(strings.ToUpper(Tr(desc)), 19, gfx.Bold, kw-130, 2)
+		for i, l := range lines {
+			c.Text(kx+18, ky+126+float32(i)*22, l, 19, gfx.Bold, 0, White, 1)
+		}
+		if w.Sunrise > 0 {
+			sx := kx + kw - 18
+			c.Icon("sun", sx-70, ky+113, 13, wxColor("sun"), .9)
+			c.Text(sx, ky+118, cityTime(w, w.Sunrise, "15:04"), 12, gfx.Reg, 1, soft, 1)
+			c.Icon("moon", sx-70, ky+138, 12, White, .7)
+			c.Text(sx, ky+143, cityTime(w, w.Sunset, "15:04"), 12, gfx.Reg, 1, soft, 1)
+		}
+		// wiatr i wilgotność na dole karty
+		by := ky + kh - 22
+		c.Icon("nav", kx+26, by-6, 15, White, .75)
+		c.Text(kx+42, by-9, Tr("WIND")+" "+windDir(w.WindDir), 11.5, gfx.Semi, 0, White, .9)
+		c.Text(kx+42, by+6, fmt.Sprintf("%d km/h", int(math.Round(w.Wind))), 11.5, gfx.Reg, 0, gray, 1)
+		hx := kx + kw/2 + 12
+		c.Icon("drop", hx+2, by-6, 15, White, .75)
+		c.Text(hx+18, by-9, Tr("HUMIDITY"), 11.5, gfx.Semi, 0, White, .9)
+		c.Text(hx+18, by+6, fmt.Sprintf("%d%%", w.Humidity), 11.5, gfx.Reg, 0, gray, 1)
+	}
+	// prawa strona: miasto (kliknięcie otwiera wyszukiwanie), data i godzina w mieście
+	x0, x1 := float32(wxLeft+18), float32(W-18)
+	name := strings.ToUpper(cfg.City)
+	if name == "" {
+		name = Tr("Choose a city")
+	}
+	if is.cityOn {
+		is.cityField(c, x0-4, 12, x1-x0+4)
+		is.cityList(c, x0, 52, x1-x0)
 		return
 	}
-	// teraz
-	x := 22 + c.Text(22, 100, fmtTemp(w.Temp), 52, gfx.Reg, 0, White, 1)
-	c.Text(x+2, 78, "C", 18, gfx.Reg, 0, White, .9)
-	desc, ic := wxInfo(w.Code, w.Day)
-	c.Icon(ic, x+40, 66, 30, wxColor(ic), 1)
-	c.Text(x+62, 72, gfx.Ellipsis(Tr(desc), 15, gfx.Semi, wxLeft-x-62), 15, gfx.Semi, 0, White, 1)
-	c.Text(x+40-15, 98, fmtTemp(w.Min)+" – "+fmtTemp(w.Max), 12.5, gfx.Reg, 0, gray, 1)
-	for i, l := range gfx.Wrap(rainNote(w), 12.5, gfx.Reg, wxLeft-36, 2) {
-		c.Text(22, 128+float32(i)*16, l, 12.5, gfx.Reg, 0, soft, 1)
+	nw := gfx.Measure(name, 13, gfx.Semi)
+	if is.zone(x0-8, 14, nw+34, 26, "wxcity", 0) {
+		c.Rect(x0-8, 14, nw+34, 26, 13, White, .08)
 	}
-	// odczuwalna, wilgotność, wiatr, powietrze
-	aq, ac := aqiLabel(w.AQI)
-	stats := []struct {
-		k, v string
-		w    float32
-	}{
-		{Tr("Feels like"), fmtTemp(w.Feels), 72},
-		{Tr("Humidity"), fmt.Sprintf("%d%%", w.Humidity), 64},
-		{Tr("Wind") + " " + windDir(w.WindDir), fmt.Sprintf("%d km/h", int(math.Round(w.Wind))), 86},
-		{Tr("Air"), aq, 64},
+	c.Text(x0, 32, gfx.Ellipsis(name, 13, gfx.Semi, 200), 13, gfx.Semi, 0, White, 1)
+	c.Icon("down", x0+min(nw, 200)+12, 27, 11, White, .6)
+	if cfg.City == "" {
+		is.cityList(c, x0, 52, x1-x0)
+		return
 	}
-	sx := float32(22)
-	for i, s := range stats {
-		sw := s.w
-		c.Text(sx, 176, gfx.Ellipsis(s.k, 11.5, gfx.Reg, sw-4), 11.5, gfx.Reg, 0, gray, 1)
-		vx := sx
-		if i == 3 && w.AQI >= 0 {
-			c.Circle(sx+4, 191, 3.5, ac, 1)
-			vx += 11
-		}
-		c.Text(vx, 196, gfx.Ellipsis(s.v, 13, gfx.Semi, sw-6), 13, gfx.Semi, 0, White, 1)
-		sx += sw
+	if w != nil {
+		d, t := cityDate(w, is.Now)
+		tw := gfx.Measure(t, 13, gfx.Bold)
+		c.Text(x1, 32, t, 13, gfx.Bold, 1, White, 1)
+		c.Text(x1-tw-5, 32, d, 12.5, gfx.Reg, 1, gray, 1)
+		is.weatherGrid(c, w, x0, 46, x1-x0)
 	}
-	// zaktualizowano i odświeżanie
-	up := fmt.Sprintf(Tr("Updated %s · Open-Meteo"), time.UnixMilli(w.At).Format("15:04"))
-	c.Text(22, 222, up, 11.5, gfx.Reg, 0, gray, 1)
-	rx := float32(wxLeft - 8)
+	// na dole: zaktualizowano, odświeżanie i przełącznik godziny/dni
+	if w != nil {
+		c.Text(x0, 226, fmt.Sprintf(Tr("Updated %s · Open-Meteo"), time.UnixMilli(w.At).Format("15:04")), 11, gfx.Reg, 0, gray, 1)
+	}
 	a := float32(.55)
-	if is.zone(rx-14, 208, 28, 22, "wxrefresh", 0) {
+	rx := x0 + 178
+	if is.zone(rx-12, 212, 24, 22, "wxrefresh", 0) {
 		a = 1
 	}
 	if is.wxBusy {
 		a = .25
 	}
-	c.Icon("reset", rx, 218, 14, White, a)
-	if !is.cityOn {
-		is.forecastTabs(c)
-		if is.Cfg.Weather.Days {
-			is.weatherDays(c, w)
-		} else {
-			is.weatherChart(c, w)
+	c.Icon("reset", rx, 222, 13, White, a)
+	is.forecastTabs(c, x1, 210)
+}
+
+// weatherGrid: dwa rzędy po cztery kafelki: kolejne dni albo godziny; pierwszy (dziś, teraz) wyróżniony.
+func (is *Island) weatherGrid(c *gfx.Canvas, w *weather.Now, x, y, wd float32) {
+	cw, ch := wd/4, float32(78)
+	type cell struct {
+		label, hi, lo, ic string
+	}
+	var cells []cell
+	if is.Cfg.Weather.Days {
+		for i, d := range w.Days {
+			_, ic := wxInfo(d.Code, true)
+			l := dayName(d.Date)
+			if i == 0 {
+				l = Tr("Today")
+			}
+			cells = append(cells, cell{l, fmtTemp(d.Max), fmtTemp(d.Min), ic})
+		}
+	} else {
+		for i, h := range w.Hours {
+			_, ic := wxInfo(h.Code, h.Day)
+			l := cityTime(w, h.At, "15:04")
+			if i == 0 {
+				l = Tr("Now")
+			}
+			lo := ""
+			if h.Rain >= 10 {
+				lo = fmt.Sprintf("%d%%", h.Rain)
+			}
+			cells = append(cells, cell{l, fmtTemp(h.Temp), lo, ic})
+		}
+	}
+	for i := 0; i < 8; i++ {
+		cx := x + float32(i%4)*cw
+		cy := y + float32(i/4)*(ch+6)
+		if i >= len(cells) { // wolne miejsce: duża, delikatna chmura jak na karcie
+			c.Icon("cloud", cx+cw/2, cy+ch/2, 44, White, .1)
+			continue
+		}
+		k := cells[i]
+		if i == 0 {
+			c.Rect(cx+3, cy, cw-6, ch, 14, White, .22)
+			c.Rect(cx+4.5, cy+1.5, cw-9, ch-3, 12.5, bgCol, 1)
+			c.Rect(cx+4.5, cy+1.5, cw-9, ch-3, 12.5, White, .06)
+		}
+		c.Icon(k.ic, cx+cw/2, cy+19, 22, wxColor(k.ic), 1)
+		c.Text(cx+cw/2, cy+46, gfx.Ellipsis(k.label, 13, gfx.Semi, cw-8), 13, gfx.Semi, .5, White, 1)
+		c.Text(cx+cw/2, cy+62, k.hi, 12, gfx.Reg, .5, soft, 1)
+		if k.lo != "" {
+			col := gray
+			if !is.Cfg.Weather.Days {
+				col = blue
+			}
+			c.Text(cx+cw/2, cy+75, k.lo, 11, gfx.Reg, .5, col, 1)
 		}
 	}
 }
 
-// forecastTabs: nad prognozą napis i przełącznik „Godziny” / „Dni”.
-func (is *Island) forecastTabs(c *gfx.Canvas) {
-	x0, x1 := float32(wxLeft+30), float32(weatherW-18)
+// weatherCompact: po lewej duża ikona, temperatura i opis; po prawej cztery najbliższe godziny.
+func (is *Island) weatherCompact(c *gfx.Canvas) {
+	cfg, w := &is.Cfg.Weather, is.wx
+	W := float32(pageW)
+	if cfg.City == "" || w == nil {
+		msg := Tr("Loading the weather…")
+		switch {
+		case cfg.City == "":
+			msg = Tr("Choose a city in Settings")
+		case is.wxErr:
+			msg = Tr("Couldn't load the weather")
+		}
+		c.Icon("cloudsun", W/2, 50, 32, White, .5)
+		c.Text(W/2, 96, msg, 13, gfx.Reg, .5, gray, 1)
+		if cfg.City == "" {
+			a := float32(.9)
+			if is.zone(W/2-70, 108, 140, 30, "wxsettings", 0) {
+				a = 1
+			}
+			c.Rect(W/2-70, 108, 140, 30, 15, blue, a)
+			c.Text(W/2, 127.6, Tr("Open Settings"), 12.5, gfx.Semi, .5, onBlue, 1)
+		}
+		return
+	}
+	desc, ic := wxInfo(w.Code, w.Day)
+	lx := float32(66)
+	c.Icon(ic, lx, 46, 40, wxColor(ic), 1)
+	c.Text(lx, 96, fmtTemp(w.Temp), 22, gfx.Semi, .5, White, 1)
+	c.Text(lx, 115, gfx.Ellipsis(Tr(desc), 12, gfx.Reg, 110), 12, gfx.Reg, .5, gray, 1)
+	x0 := float32(132)
+	cw := (W - 18 - x0) / 4
+	for i := 0; i < 4 && i < len(w.Hours); i++ {
+		h := w.Hours[i]
+		cx := x0 + float32(i)*cw + cw/2
+		_, hic := wxInfo(h.Code, h.Day)
+		l := cityTime(w, h.At, "15:04")
+		if i == 0 {
+			l = Tr("Now")
+		}
+		c.Text(cx, 34, l, 11.5, gfx.Reg, .5, gray, 1)
+		c.Icon(hic, cx, 66, 24, wxColor(hic), 1)
+		c.Text(cx, 102, fmtTemp(h.Temp), 14, gfx.Semi, .5, White, 1)
+	}
+	is.zone(x0, 14, W-18-x0, 100, "wxrefresh", 0) // kliknięcie godzin odświeża
+}
+
+// forecastTabs: przełącznik „Godziny” / „Dni” wyrównany do prawej krawędzi x1.
+func (is *Island) forecastTabs(c *gfx.Canvas, x1, y float32) {
 	opts := []string{Tr("Hours"), Tr("Days")}
 	tw := float32(0)
 	for _, o := range opts {
-		tw += gfx.Measure(o, 12, gfx.Semi) + 24
+		tw += gfx.Measure(o, 12, gfx.Semi) + 22
 	}
 	x := x1 - tw
-	c.Text(x0, 30, gfx.Ellipsis(Tr("Forecast"), 12.5, gfx.Semi, x-x0-8), 12.5, gfx.Semi, 0, gray, 1)
-	c.Rect(x, 13, tw, 26, 13, White, .08)
+	c.Rect(x, y, tw, 24, 12, White, .08)
 	for i, o := range opts {
-		ow := gfx.Measure(o, 12, gfx.Semi) + 24
+		ow := gfx.Measure(o, 12, gfx.Semi) + 22
 		on := is.Cfg.Weather.Days == (i == 1)
 		al := float32(.6)
-		if hot := is.zone(x, 13, ow, 26, "wxview", i); on {
-			c.Rect(x+2, 15, ow-4, 22, 11, White, .18)
+		if hot := is.zone(x, y, ow, 24, "wxview", i); on {
+			c.Rect(x+2, y+2, ow-4, 20, 10, White, .18)
 			al = 1
 		} else if hot {
 			al = .85
 		}
-		c.Text(x+ow/2, 30.4, o, 12, gfx.Semi, .5, White, al)
+		c.Text(x+ow/2, y+16.4, o, 12, gfx.Semi, .5, White, al)
 		x += ow
-	}
-}
-
-// weatherChart: najbliższe godziny: ikony, linia temperatury i słupki szans na opady.
-func (is *Island) weatherChart(c *gfx.Canvas, w *weather.Now) {
-	n := len(w.Hours)
-	if n == 0 {
-		return
-	}
-	x0, x1 := float32(wxLeft+30), float32(weatherW-18)
-	step := (x1 - x0) / float32(n)
-	lo, hi := math.Inf(1), math.Inf(-1)
-	for _, h := range w.Hours {
-		lo, hi = math.Min(lo, h.Temp), math.Max(hi, h.Temp)
-	}
-	if hi-lo < 4 { // płaska linia nie udaje dużych zmian
-		mid := (hi + lo) / 2
-		lo, hi = mid-2, mid+2
-	}
-	const ty0, ty1 = 94, 128 // linia temperatury
-	const by1, bh = 194, 38  // słupki opadów: dół i największa wysokość
-	ys := make([]float32, n)
-	for i, h := range w.Hours {
-		ys[i] = ty1 - float32((h.Temp-lo)/(hi-lo))*(ty1-ty0)
-	}
-	c.Rect(x0, 48, step, 176, 8, White, .05) // teraz
-	for i, h := range w.Hours {
-		cx := x0 + step*(float32(i)+.5)
-		_, ic := wxInfo(h.Code, h.Day)
-		c.Icon(ic, cx, 64, 20, wxColor(ic), 1)
-		if i+1 < n { // linia do następnej godziny
-			nx := x0 + step*(float32(i)+1.5)
-			segs := 8
-			for k := 0; k < segs; k++ {
-				t := float32(k) / float32(segs)
-				c.Circle(cx+(nx-cx)*t, ys[i]+(ys[i+1]-ys[i])*t, 1, White, .9)
-			}
-		}
-		c.Circle(cx, ys[i], 3, White, 1)
-		c.Text(cx, ys[i]-9, fmtTemp(h.Temp), 12, gfx.Semi, .5, White, 1)
-		bhh := bh * float32(h.Rain) / 100
-		if h.Rain > 0 {
-			c.Rect(cx-step*.32, by1-max(bhh, 2), step*.64, max(bhh, 2), 3, blue, .9)
-		}
-		if h.Rain >= 10 {
-			c.Text(cx, by1-bhh-5, fmt.Sprintf("%d%%", h.Rain), 11, gfx.Reg, .5, blue, 1)
-		}
-		lbl := time.UnixMilli(h.At).Format("15")
-		if i == 0 {
-			lbl = Tr("Now")
-		}
-		c.Text(cx, 213, lbl, 11.5, gfx.Reg, .5, map[bool]gfx.RGB{true: White, false: gray}[i == 0], 1)
-	}
-	c.Rect(x0, by1, x1-x0, 1, 0, White, .12)
-}
-
-// weatherDays: kolejne dni: nazwa dnia, ikona, najwyższa i najniższa temperatura z paskiem
-// zakresu (wspólna skala tygodnia) i szansa na opady.
-func (is *Island) weatherDays(c *gfx.Canvas, w *weather.Now) {
-	n := len(w.Days)
-	if n == 0 {
-		return
-	}
-	x0, x1 := float32(wxLeft+30), float32(weatherW-18)
-	step := (x1 - x0) / float32(n)
-	lo, hi := math.Inf(1), math.Inf(-1)
-	for _, d := range w.Days {
-		lo, hi = math.Min(lo, d.Min), math.Max(hi, d.Max)
-	}
-	if hi-lo < 4 {
-		mid := (hi + lo) / 2
-		lo, hi = mid-2, mid+2
-	}
-	const ry0, ry1 = 124, 178 // pasek zakresu temperatur
-	y := func(t float64) float32 { return ry1 - float32((t-lo)/(hi-lo))*(ry1-ry0) }
-	c.Rect(x0, 48, step, 176, 8, White, .05) // dziś
-	for i, d := range w.Days {
-		cx := x0 + step*(float32(i)+.5)
-		lbl := dayName(d.Date)
-		if i == 0 {
-			lbl = Tr("Today")
-		}
-		c.Text(cx, 66, gfx.Ellipsis(lbl, 12, gfx.Semi, step-4), 12, gfx.Semi, .5, map[bool]gfx.RGB{true: White, false: gray}[i == 0], 1)
-		_, ic := wxInfo(d.Code, true)
-		c.Icon(ic, cx, 88, 20, wxColor(ic), 1)
-		c.Text(cx, 117, fmtTemp(d.Max), 12.5, gfx.Semi, .5, White, 1)
-		top, bot := y(d.Max), y(d.Min)
-		if bot-top < 6 {
-			m := (top + bot) / 2
-			top, bot = m-3, m+3
-		}
-		c.Rect(cx-3, ry0, 6, ry1-ry0, 3, White, .1)
-		c.Rect(cx-3, top, 6, bot-top, 3, orange, 1)
-		c.Text(cx, 195, fmtTemp(d.Min), 12.5, gfx.Reg, .5, gray, 1)
-		if d.Rain >= 10 {
-			c.Text(cx, 213, fmt.Sprintf("%d%%", d.Rain), 11, gfx.Reg, .5, blue, 1)
-		}
 	}
 }
 
@@ -434,8 +485,7 @@ func dayName(t time.Time) string {
 }
 
 // cityField: pole wpisywania miasta (Enter szuka, Esc zamyka).
-func (is *Island) cityField(c *gfx.Canvas) {
-	const x, y, w = 14, 12, wxLeft - 14
+func (is *Island) cityField(c *gfx.Canvas, x, y, w float32) {
 	is.zone(x, y, w, 32, "wxcity", 0)
 	c.Rect(x, y, w, 32, 16, White, .14)
 	e := &is.cityEd
@@ -453,9 +503,7 @@ func (is *Island) cityField(c *gfx.Canvas) {
 }
 
 // cityList: wyniki wyszukiwania w prawej kolumnie.
-func (is *Island) cityList(c *gfx.Canvas) {
-	x0, w := float32(wxLeft+30), float32(weatherW-wxLeft-48)
-	y := float32(16)
+func (is *Island) cityList(c *gfx.Canvas, x0, y, w float32) {
 	msg := ""
 	switch {
 	case is.cityBusy:

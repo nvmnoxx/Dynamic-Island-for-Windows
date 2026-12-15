@@ -148,6 +148,7 @@ type config struct {
 	Todo      []task       `json:"zadania"`
 	Water     water        `json:"woda"`
 	Weather   weather.Cfg  `json:"pogoda"`
+	WxView    int          `json:"pogoda_widok"`     // wxFull albo wxCompact
 	Lyrics    bool         `json:"napisy"`           // napisy do muzyki z LRCLIB
 	NoClock   bool         `json:"bez_zegara"`       // data i godzina ukryte
 	ClipOn    bool         `json:"historia_schowka"` // zapamiętuj skopiowane teksty (tylko w pamięci)
@@ -1466,7 +1467,7 @@ func (is *Island) Click(id string, arg int) {
 		is.clickCalendar(id, arg)
 	case "clipuse", "clipdel", "clipclear", "clipon":
 		is.clickClip(id, arg)
-	case "wxcity", "wxpick", "wxrefresh", "wxview":
+	case "wxcity", "wxpick", "wxrefresh", "wxview", "wxsettings":
 		is.clickWeather(id, arg)
 	case "expand":
 		is.Expand()

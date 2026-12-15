@@ -431,6 +431,8 @@ func (sw *setWin) sections() []ssec {
 		place = wc.City
 	}
 	find := sgroup{rows: []srow{
+		{kind: rChoice, title: Tr("Layout"), desc: Tr("Full: now, and the next days or hours. Compact: now and the next 4 hours"), opts: []string{Tr("Full"), Tr("Compact")}, sel: cfg.WxView,
+			act: func(i int) { is.Cfg.WxView = i; is.p.Save() }},
 		{kind: rChoice, title: Tr("Forecast"), opts: []string{Tr("Hours"), Tr("Days")}, sel: onOff(wc.Days), act: func(i int) { is.Click("wxview", i) }},
 		{kind: rInfo, title: Tr("City"), val: place},
 		{kind: rField, val: Tr("Search for a city and press Enter"), ed: &sw.city, act: func(int) { sw.focus = &sw.city }},

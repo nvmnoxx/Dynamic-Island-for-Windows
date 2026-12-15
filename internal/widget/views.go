@@ -518,7 +518,7 @@ func (is *Island) pageWidth(p int) float32 {
 	case p == pgWater:
 		return waterW
 	case p == pgWeather:
-		return weatherW
+		return is.weatherWidth()
 	}
 	return pageW
 }
