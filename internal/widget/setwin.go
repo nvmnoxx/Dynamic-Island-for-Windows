@@ -470,10 +470,18 @@ func (sw *setWin) sections() []ssec {
 	case is.calErr:
 		status = Tr("Couldn't load the calendar")
 	case is.calAt > 0:
-		status = fmt.Sprintf(Tr("%d events in the next 7 days, updated %s"), len(is.calUpcoming()), time.UnixMilli(is.calAt).In(is.t.Location()).Format("15:04"))
+		n := 0
+		for _, e := range is.calUpcoming() {
+			if e.Start.Before(is.t.AddDate(0, 0, calDays)) {
+				n++
+			}
+		}
+		status = fmt.Sprintf(Tr("%d events in the next 7 days, updated %s"), n, time.UnixMilli(is.calAt).In(is.t.Location()).Format("15:04"))
 	}
 	calRows := []srow{
 		tog(Tr("Show calendar"), Tr("The next events and a reminder 10 minutes before"), cc.On, func(int) { is.setCalOn(!is.Cfg.Cal.On) }),
+		{kind: rChoice, title: Tr("Layout"), desc: Tr("Full: the day and the whole month. Compact: the week and the day's events"), opts: []string{Tr("Full"), Tr("Compact")}, sel: cfg.CalView,
+			act: func(i int) { is.Cfg.CalView = i; is.p.Save() }},
 		{kind: rInfo, title: Tr("Link"), val: host},
 		{kind: rField, val: Tr("Paste the ICS link and press Enter"), ed: &sw.cal, act: func(int) { sw.focus = &sw.cal }},
 	}

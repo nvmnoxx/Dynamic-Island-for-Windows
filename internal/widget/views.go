@@ -510,7 +510,7 @@ func (is *Island) pageWidth(p int) float32 {
 	case p == pgShelf:
 		return is.shelfWidth()
 	case p == pgCal:
-		return calW
+		return is.calWidth()
 	case p == pgClip:
 		return clipW
 	case p == pgTodo:

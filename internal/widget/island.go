@@ -152,6 +152,7 @@ type config struct {
 	NoClock   bool         `json:"bez_zegara"`       // data i godzina ukryte
 	ClipOn    bool         `json:"historia_schowka"` // zapamiętuj skopiowane teksty (tylko w pamięci)
 	Cal       calendar.Cfg `json:"kalendarz"`
+	CalView   int          `json:"kalendarz_widok"` // calFull albo calCompact
 	Shelf     []shelfItem  `json:"polka"`
 	ShelfOff  bool         `json:"bez_polki"`     // nie przyjmuj upuszczanych plików
 	ShelfRows int          `json:"polka_wiersze"` // siatka plików: wiersze (1–6)
@@ -321,7 +322,7 @@ type Island struct {
 	calBusy, calErr            bool
 	calMsg                     string          // błąd wpisanego linku (bez samego linku)
 	calDone                    map[string]bool // wydarzenia, o których już przypomniano
-	cscrollCal                 int             // pierwszy widoczny wiersz listy kalendarza
+	calSel                     time.Time       // dzień wybrany w kalendarzu (zero: dzisiaj)
 	sscroll                    int             // pierwszy widoczny plik na półce
 	shelfChk                   int64           // kiedy ostatnio sprawdzano, czy pliki jeszcze są
 	shelfFlash                 string          // plik, który właśnie skopiowano do schowka
@@ -1421,6 +1422,9 @@ func (is *Island) openPage(p int) {
 		}
 	}
 	is.muteOpen = false
+	if p == pgCal && (is.Cfg.Page != pgCal || !is.open) {
+		is.calSel = time.Time{} // kalendarz otwiera się zawsze na dzisiejszym dniu
+	}
 	if p == PgSettings {
 		is.autoOn = is.p.Autostart(false, false)
 	}
@@ -1458,7 +1462,7 @@ func (is *Island) Click(id string, arg int) {
 		is.clickWater(id, arg)
 	case "shelfopen", "shelfreveal", "shelfcopy", "shelfdel", "shelfclear", "shelfprev", "shelfnext":
 		is.clickShelf(id, arg)
-	case "calrefresh", "calsettings", "calopen":
+	case "calrefresh", "calsettings", "calopen", "calday":
 		is.clickCalendar(id, arg)
 	case "clipuse", "clipdel", "clipclear", "clipon":
 		is.clickClip(id, arg)
@@ -2160,11 +2164,7 @@ func (is *Island) wheelPage(d int) bool {
 				is.shelfScroll(-d)
 				return true
 			}
-		case "callist":
-			if n := len(is.calList()); n > calRows {
-				is.cscrollCal = max(0, min(is.cscrollCal-d, n-calRows))
-				return true
-			}
+
 		case "clipuse", "clipdel":
 			if len(is.clips) > clipRows {
 				is.cscroll = max(0, min(is.cscroll-d, len(is.clips)-clipRows))
@@ -2203,7 +2203,7 @@ func (is *Island) wheelPage(d int) bool {
 
 // passive: strefy, które nie reagują na kliknięcie (tło strony, dół wyspy, obszary dla kółka).
 func passive(id string) bool {
-	return id == "page" || id == "tlarea" || id == "laps" || id == "callist"
+	return id == "page" || id == "tlarea" || id == "laps"
 }
 
 // setActions dopina do powiadomienia oryginalne przyciski z dymka Windows.

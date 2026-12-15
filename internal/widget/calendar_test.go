@@ -80,16 +80,45 @@ func TestCalendarPage(t *testing.T) {
 	is.openPage(pgCal)
 	at = run(is, at, 1)
 	frame(is, 1.5)
-	var got []string
-	for _, r := range is.calList() {
-		if r.head != "" {
-			got = append(got, "#"+r.head)
-		} else {
-			got = append(got, r.ev.Title)
+	titles := func(ev []calendar.Event) string {
+		var out []string
+		for _, e := range ev {
+			out = append(out, e.Title)
 		}
+		return strings.Join(out, ",")
 	}
-	if s := strings.Join(got, ","); s != "#Today,Planning,Standup,#Tomorrow,Dentist,#"+calDayLabel(at.Add(48*time.Hour), at)+",Holiday" {
-		t.Fatal("lista", s)
+	if s := titles(is.calEventsOn(is.calDay())); s != "Done earlier,Planning,Standup" {
+		t.Fatal("dzisiaj", s)
+	}
+	at = hit(t, is, at, "calday", dayKey(at.Add(24*time.Hour)))
+	if s := titles(is.calEventsOn(is.calDay())); s != "Dentist" {
+		t.Fatal("kliknięty jutrzejszy dzień", s)
+	}
+	at = hit(t, is, at, "calday", dayKey(at))
+	if !is.calSel.IsZero() {
+		t.Fatal("powrót na dzisiaj")
+	}
+	// kompaktowy: węższy, ten sam wybór dnia w pasku tygodnia
+	is.Cfg.CalView = calCompact
+	at = run(is, at, 1)
+	frame(is, 1.5)
+	if is.W.v != calCompactW {
+		t.Fatal("szerokość kompaktowego", is.W.v)
+	}
+	at = hit(t, is, at, "calday", dayKey(at.Add(48*time.Hour)))
+	if s := titles(is.calEventsOn(is.calDay())); s != "Holiday" {
+		t.Fatal("całodniowe", s)
+	}
+	// po ponownym otwarciu znów dzisiaj
+	is.Mouse(3000, 900)
+	at = run(is, at, 2)
+	is.Mouse(0, 20)
+	is.closeBanner() // przypomnienie o zbliżającym się wydarzeniu
+	is.queue = nil
+	is.openPage(pgCal)
+	at = run(is, at, 1)
+	if !is.calSel.IsZero() {
+		t.Fatal("otwarcie na dzisiaj")
 	}
 	n := fetches(p)
 	at = hit(t, is, at, "calrefresh", 0)

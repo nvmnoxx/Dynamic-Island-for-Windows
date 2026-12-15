@@ -16,7 +16,10 @@ var calClient = calendar.NewClient()
 func (a *app) Calendar(url string) {
 	go func() {
 		now := time.Now()
-		ev, err := calClient.Fetch(url, time.Local, now.Add(-24*time.Hour), now.AddDate(0, 0, 8))
+		// od początku bieżącego miesiąca (siatka miesiąca i tydzień) do sześciu tygodni naprzód
+		y, m, _ := now.Date()
+		from := time.Date(y, m, 1, 0, 0, 0, 0, time.Local).AddDate(0, 0, -7)
+		ev, err := calClient.Fetch(url, time.Local, from, now.AddDate(0, 0, 42))
 		if err != nil {
 			winapi.Logf("calendar: %v", err)
 		}

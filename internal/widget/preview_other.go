@@ -354,6 +354,13 @@ func Preview() {
 			page(is, pgShelf)
 		},
 		"1y_shelfempty": func(is *Island) { page(is, pgShelf) },
+		"1v2_calcompact": func(is *Island) {
+			is.Cfg.Cal = calendar.Cfg{URL: "https://calendar.example.com/ical/basic.ics", On: true}
+			is.Cfg.CalView = calCompact
+			is.setTabOn(pgCal, true)
+			is.cal, is.calAt, is.calAsked = sampleEvents(is.Now), is.Now, is.Now
+			page(is, pgCal)
+		},
 		"1v_cal": func(is *Island) {
 			is.Cfg.Cal = calendar.Cfg{URL: "https://calendar.example.com/ical/basic.ics", On: true}
 			is.setTabOn(pgCal, true)
