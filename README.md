@@ -27,10 +27,10 @@ One portable `.exe` with no installer and no dependencies. Written in Go with no
 **Water, to-do and weather**
 - **Water:** count glasses with one click and see today's total and chart. Reminders are off until you turn them on under **Settings** on the water page: then the island reminds you every hour (you choose the interval), between 8:00 and 22:00, until you reach your daily goal. *In 15 min* snoozes the reminder
 - **To-Do:** a short list of today's tasks with a counter. Tasks you check off are removed the next day
-- **Weather:** pick your city and see the temperature, rain chance, wind, humidity and air quality, with a forecast for the next 10 hours or the next 7 days (switch between **Hours** and **Days** above the forecast). The data comes from [Open-Meteo](https://open-meteo.com), no account needed
+- **Weather:** pick your city and see a card with the weather now (temperature, high and low, sunrise and sunset, wind and humidity) next to a grid of the next 7 days or the next hours (switch between **Hours** and **Days**). The **Compact** layout (Settings → Weather) shows only the weather now and the next 4 hours. The data comes from [Open-Meteo](https://open-meteo.com), no account needed
 - **Clipboard:** the last 20 texts you copied, in memory only. Off until you turn it on (**Settings → Clipboard**). Click an entry to put it back on the clipboard. Texts that password managers mark as secret are skipped.
-- **Calendar:** the next events from your calendar as a read-only ICS link (for example the secret iCal address in Google Calendar), with a reminder 10 minutes before. Recurring events and time zones are supported. Off until you add a link (**Settings → Calendar**).
-- **Files:** a shelf for files. Drop files on the island and they fall onto the shelf (only their location is remembered; the size comes from Windows, the files are never read). Each file is a tile with an icon for its type, its name and size. Click a tile to open the file; point at it to copy it to the clipboard (paste it with Ctrl+V into a folder, an email or a chat), show it in Explorer or take it off the shelf. Arrows scroll through more files.
+- **Calendar:** your calendar from a read-only ICS link (for example the secret iCal address in Google Calendar), with a reminder 10 minutes before. The page shows the day, its events and the whole month; click a day to see its events. The **Compact** layout shows the week and the events of the chosen day. Recurring events and time zones are supported. Off until you add a link (**Settings → Calendar**).
+- **Files:** a shelf for files. Drop files on the island and they fall onto the shelf (only their location is remembered). Each file is a tile with a preview made by Windows, like in File Explorer (music files get an icon), its name and size. Click a tile to open the file; point at it to copy it to the clipboard (paste it with Ctrl+V into a folder, an email or a chat), show it in Explorer or take it off the shelf. The grid is 1 × 4 by default; set up to 6 rows and 8 columns in **Settings → Files**. Scroll or use the arrows to see more.
 
 **Timer, stopwatch and alarms**
 - Timer on a scrolling ruler: use the scroll wheel or drag it, up to 2 hours, or type the time
@@ -42,11 +42,11 @@ One portable `.exe` with no installer and no dependencies. Written in Go with no
 - Switch pages with **Ctrl + scroll wheel** anywhere on the expanded island, or with the page icons at the bottom. Pages slide sideways, and a long jump flies quickly past the pages in between. In **Settings → Appearance → Navigation** you can choose **Icons**, **Dots** (a line and dots, always visible) or **None** (nothing at the bottom; switch pages with Ctrl + scroll wheel). With more than 9 pages the icons turn into dots
 - **Open on expand** (Settings → General): **Active** opens what is happening first, for example the music; **Static** always opens the page you had open last
 - **Mini island:** a really tiny island that doesn't expand on hover. Hold Ctrl and click it to expand it
-- **Themes:** ready themes (Default, Lime Night, Deep Sea, Nothing, Nothing Light, Space) set the background, accent, font and cover art at once. Save your current look as your own theme, and export your themes to a file to import them on another computer
-- **Fonts:** Standard (Segoe UI), **Nothing** (dot digits, a dotted progress bar and dotted large text) or **Space Mono**
+- **Themes:** ready themes (Default, Lime Night, Deep Sea, Nothing, Nothing Light, Space, and the gradients Aurora and Sunset) set the background, accent, font and cover art at once. Save your current look as your own theme, and export your themes to a file to import them on another computer
+- **Fonts:** Standard (Segoe UI), **Nothing** (dotted text almost everywhere and a dotted progress bar) or **Space Mono**
 - **Shortcuts** (Settings → Shortcuts): choose the key for switching pages with the wheel and for expanding the mini island (Ctrl, Alt or Shift), and set global shortcuts to expand the island, play or pause music, turn on Do not disturb or open settings. The program doesn't track your keyboard: Windows reports only the combinations you set
 - Island or Notch style: float just below the top edge of the screen, or hang from it like a notch with curved corners
-- Background and accent colors, opacity, background blur, corners, size, position and edge gap
+- Background and accent colors, a gradient background (vertical, horizontal or diagonal), opacity, background blur, corners (up to 200% for an extra round island), size, position and edge gap
 - Always visible, visible only while something is active, or fully hidden until you point at the top edge
 - English and Polish
 - **Settings window:** all options in one window with a sidebar, search and its own title bar. Open it from the right-click menu (*Settings…*) or with the window button next to the settings tabs on the island. In **Tabs**, every page is a tile with a small preview: drag tiles between *On* and *Available*, and within *On* to change the order. The settings on the island stay as they are
@@ -69,7 +69,7 @@ One portable `.exe` with no installer and no dependencies. Written in Go with no
 
 ![Settings window and welcome screen](docs/settings.png)
 
-![Files, Discord pictures and the Nothing and Space Mono fonts](docs/new.png)
+![Calendar, files, Discord pictures, the Nothing font and a gradient theme](docs/new.png)
 
 ## Download
 
@@ -87,7 +87,7 @@ Requirements: Windows 11, 64-bit.
 - **Switch pages** with **Ctrl + scroll wheel**: hold Ctrl and turn the wheel anywhere on the expanded island to go to the next or previous page, quickly and without aiming at small buttons. It never touches the volume, timer or lists. You can also click the icons or dots at the bottom. You can pick Alt or Shift instead of Ctrl in **Settings → Shortcuts**.
 - **Mini island:** with the mini island on, hold **Ctrl and click** the island to expand it.
 - **Settings** are under the last icon, or in their own window: right-click the island and choose **Settings…**. There you can also turn on *Start with Windows*. In the window, type in the search box to find any option.
-- **Water, To-Do, Weather, Clipboard, Calendar and Files** are pages of their own (Clipboard, Calendar and Files are hidden until you turn them on or drop a file). You can hide any page or change their order in **Settings → General** (on the island) or by dragging tiles in **Settings → Tabs** (in the window).
+- **Pages:** at first the island shows Music, Timer, Stopwatch, Alarm, To-Do and Notifications. Water, Weather, Clipboard, Calendar and Files are there too: add them and choose their order by dragging tiles in **Settings → Tabs** (in the window) or in **Settings → General** (on the island). Clipboard, Calendar and Files also appear when you turn them on or drop a file.
 - **Weather:** on the weather page, click the city name and type a city, then press Enter and pick it from the list.
 - **Lyrics:** on the music page, click the speech bubble left of the controls. The island widens and shows the words of the song as it plays, and the small island shows the current line instead of the cover and title. Click the bubble again to hide them.
 - To switch between the island and the notch, open **Settings → Appearance → Style**.
@@ -118,7 +118,7 @@ Treat the Client Secret like a password and don't share it with anyone. The isla
 - To make the lyrics background pulse with the bass, the program listens to the sound your PC plays (around 125 Hz), only while lyrics are shown (on the music page or the small island) and music is playing. The sound is only measured on your PC; it is never recorded, saved or sent.
 - With a city set, the weather page asks [Open-Meteo](https://open-meteo.com) for the weather. When you search for a city, the name you type is sent; after that only the city's coordinates are sent, and only while the weather page is open. No account and no key are needed.
 - Water reminders and the to-do list stay on your PC.
-- The clipboard history stays in memory and is never written to disk or to the log. With a calendar link set, the program downloads that one address every 15 minutes (read-only). The link is saved in your settings file and is never shown or logged, so keep it private. The files shelf remembers only file locations and never reads the files.
+- The clipboard history stays in memory and is never written to disk or to the log. With a calendar link set, the program downloads that one address every 15 minutes (read-only). The link is saved in your settings file and is never shown or logged, so keep it private. The files shelf remembers only file locations. The previews of the files are made by Windows on your PC, the same way File Explorer makes them, and are kept in memory only.
 - The only other connection is to Discord, and only if you connect it. With Exact replies connected, pictures, GIFs and emoji from messages shown on the island are downloaded from Discord's own servers (cdn.discordapp.com and *.discordapp.net), kept in memory only and never logged. Turn this off in **Settings → Discord**.
 - Global shortcuts use Windows' own hotkey system: the program is told only about the combinations you set and never reads other keys.
 - Theme files you export contain only theme names, colors and the font.

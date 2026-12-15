@@ -340,4 +340,7 @@ var pl = map[string]string{
 	"HUMIDITY":                  "WILGOTNOŚĆ",
 	"Choose a city in Settings": "Wybierz miasto w ustawieniach",
 	"Couldn't load the weather": "Nie udało się pobrać pogody",
+	"Ready themes, gradients, import and export":   "Gotowe motywy, gradienty, import i eksport",
+	"New Files, Calendar and Weather":              "Nowe Pliki, Kalendarz i Pogoda",
+	"File previews, a month view, compact layouts": "Podglądy plików, cały miesiąc, układy kompaktowe",
 }
