@@ -859,9 +859,14 @@ func TestTabsAndClock(t *testing.T) {
 	if v := is.visibleTabs(); fmt.Sprint(v) != fmt.Sprint(firstTabs) {
 		t.Fatal("pierwsze uruchomienie", v)
 	}
-	at = hit(t, is, at, "tabup", 5) // powiadomienia w górę
-	at = hit(t, is, at, "tabdn", 0) // muzyka w dół
-	at = hit(t, is, at, "tabon", 0) // minutnik ukryty
+	is.Click("tabup", 5) // powiadomienia w górę
+	is.Click("tabdn", 0) // muzyka w dół
+	is.Click("tabon", 0) // minutnik ukryty
+	at = run(is, at, .8) // strona ustawień przesuwa się na nowe miejsce w kolejności
+	at = hit(t, is, at, "swtabs", 0)
+	if is.swOpen != secPages {
+		t.Fatal("katalogi w oknie ustawień")
+	}
 	if v := is.visibleTabs(); fmt.Sprint(v) != fmt.Sprint([]int{PgMedia, PgStop, pgAlarm, pgNotif, pgTodo}) {
 		t.Fatal(v)
 	}

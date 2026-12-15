@@ -87,35 +87,60 @@ func (sw *setWin) chrome(c *gfx.Canvas, W float32) {
 }
 
 // side: kategorie na pasku bocznym (jednokolorowe ikony, zaznaczenie jasnym tłem) i stopka z wersją.
+// sideGroups: kategorie na pasku bocznym w dwóch grupach: ustawienia programu i ustawienia katalogów (stron wyspy).
+var sideGroups = []struct {
+	title string
+	secs  []int
+}{
+	{"App", []int{secThemes, secGeneral, secLook, secPages, secKeys, secUpdates}},
+	{"Tabs", []int{secMusic, secNotif, secDiscord, secWater, secWeather, secClipboard, secCalendar, secShelf}},
+}
+
+const swGroupH = 28 // nagłówek grupy na pasku bocznym
+
 func (sw *setWin) side(c *gfx.Canvas, secs []ssec, H float32) {
 	c.Rect(swSide, swHead+14, 1, H-swHead-28, 0, White, .07)
 	q := sw.query()
-	top, bot := float32(swHead+12), H-swFoot-6
-	list := float32(secAbout)*(swItemH+2) - 2
+	top, bot := float32(swHead+8), H-swFoot-6
+	list := float32(0)
+	for _, g := range sideGroups {
+		list += swGroupH + float32(len(g.secs))*(swItemH+2)
+	}
 	sw.sideMax = max(0, list-(bot-top))
 	sw.sideScr = min(sw.sideScr, sw.sideMax)
 	y := top - sw.sideScr
-	for i, s := range secs[:secAbout] {
-		if y+swItemH > top-1 && y < bot {
-			on := i == sw.sec && q == ""
-			hot := sw.zone(14, max(y, top), swSide-28, min(y+swItemH, bot)-max(y, top), "swsec", i)
-			if on {
-				c.Rect(14, y, swSide-28, swItemH, 10, White, map[bool]float32{true: .1, false: .075}[!SwLight()])
-			} else if hot {
-				c.Rect(14, y, swSide-28, swItemH, 10, White, .04)
-			}
-			al := float32(.62)
-			if on || hot {
-				al = 1
-			}
-			c.Icon(s.icon, 34, y+swItemH/2, 16, White, al)
-			c.Text(54, y+swItemH/2+4.8, gfx.Ellipsis(s.name, 13.5, gfx.Reg, swSide-90), 13.5, map[bool]int{true: gfx.Semi, false: gfx.Reg}[on], 0, White, al)
-			if i == secUpdates && sw.is.upd.state == "new" {
-				c.Circle(swSide-30, y+swItemH/2, 4, red, 1)
-			}
+	vis := func(y, h float32) bool { return y+h > top-1 && y < bot }
+	for _, g := range sideGroups {
+		if vis(y, swGroupH) && y >= top-4 {
+			c.Text(24, y+swGroupH-9, strings.ToUpper(Tr(g.title)), 11, gfx.Semi, 0, gray, .9)
 		}
-		y += swItemH + 2
+		y += swGroupH
+		for _, i := range g.secs {
+			s := secs[i]
+			if vis(y, swItemH) {
+				on := i == sw.sec && q == ""
+				hot := sw.zone(14, max(y, top), swSide-28, min(y+swItemH, bot)-max(y, top), "swsec", i)
+				if on {
+					c.Rect(14, y, swSide-28, swItemH, 10, White, map[bool]float32{true: .1, false: .075}[!SwLight()])
+				} else if hot {
+					c.Rect(14, y, swSide-28, swItemH, 10, White, .04)
+				}
+				al := float32(.62)
+				if on || hot {
+					al = 1
+				}
+				c.Icon(s.icon, 34, y+swItemH/2, 16, White, al)
+				c.Text(54, y+swItemH/2+4.8, gfx.Ellipsis(s.name, 13.5, gfx.Reg, swSide-90), 13.5, map[bool]int{true: gfx.Semi, false: gfx.Reg}[on], 0, White, al)
+				if i == secUpdates && sw.is.upd.state == "new" {
+					c.Circle(swSide-30, y+swItemH/2, 4, red, 1)
+				}
+			}
+			y += swItemH + 2
+		}
 	}
+	// zasłona przewiniętej listy nad i pod paskiem: nagłówek okna i stopka są rysowane na niej
+	c.Rect(0, swHead, swSide-1, top-swHead, 0, SwBg(), 1)
+	c.Rect(0, bot, swSide-1, H-bot, 0, SwBg(), 1)
 	// stopka: nazwa, wersja i autor; otwiera „O programie”
 	fy := H - swFoot
 	on := sw.sec == secAbout && q == ""

@@ -45,14 +45,14 @@ type thumb struct {
 	state int // mediaWait, mediaOK, mediaFail
 }
 
-// shelfGrid: wiersze i kolumny siatki plików (Ustawienia → Pliki), domyślnie 1×4.
+// shelfGrid: wiersze i kolumny siatki plików (Ustawienia → Pliki), domyślnie 1×5.
 func (is *Island) shelfGrid() (rows, cols int) {
 	rows, cols = is.Cfg.ShelfRows, is.Cfg.ShelfCols
 	if rows < 1 || rows > maxRows {
 		rows = 1
 	}
 	if cols < 1 || cols > maxCols {
-		cols = 4
+		cols = 5
 	}
 	return
 }
@@ -532,7 +532,7 @@ func (is *Island) drawPreview(c *gfx.Canvas, path string, dir bool, cx, y, sz fl
 	if !audioFile(path) {
 		if t := is.shelfThumb(path); t != nil && t.pic != nil {
 			w, h := t.pic.Fit(sz, sz)
-			c.Picture(t.pic, is.Now, cx-w/2, y+(sz-h)/2, w, h, min(10, sz*.18), 1)
+			c.Picture(t.pic, is.Now, cx-w/2, y+(sz-h)/2, w, h, 0, 1) // podgląd bez zaokrągleń, jak w Eksploratorze
 			return
 		}
 	}

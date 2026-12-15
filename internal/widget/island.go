@@ -157,7 +157,7 @@ type config struct {
 	Shelf     []shelfItem  `json:"polka"`
 	ShelfOff  bool         `json:"bez_polki"`     // nie przyjmuj upuszczanych plików
 	ShelfRows int          `json:"polka_wiersze"` // siatka plików: wiersze (1–6)
-	ShelfCols int          `json:"polka_kolumny"` // i kolumny (1–8); 0: domyślnie 1×4
+	ShelfCols int          `json:"polka_kolumny"` // i kolumny (1–8); 0: domyślnie 1×5
 	PageMode  int          `json:"tryb_stron"`    // pageActive albo pageStatic: co otworzyć po rozwinięciu
 	Mini      bool         `json:"mini"`          // malutka wyspa, rozwijana tylko kliknięciem ze skrótem
 	Keys      keys         `json:"skroty"`
@@ -1469,6 +1469,9 @@ func (is *Island) Click(id string, arg int) {
 		is.clickClip(id, arg)
 	case "wxcity", "wxpick", "wxrefresh", "wxview", "wxsettings":
 		is.clickWeather(id, arg)
+	case "swtabs": // ustawienia na wyspie: katalogi wybiera się w oknie ustawień
+		is.swOpen = secPages
+		is.p.Window("settings")
 	case "expand":
 		is.Expand()
 	case "mini":

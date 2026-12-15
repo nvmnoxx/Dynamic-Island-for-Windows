@@ -406,7 +406,7 @@ func (is *Island) pageH(p int) float32 {
 		return is.weatherPageH()
 	case PgSettings:
 		if is.setTab == tabGeneral {
-			return 407 + 34*float32(len(is.Cfg.Tabs)-5)
+			return 254
 		}
 		if is.setTab == 1 {
 			return maxPageH
@@ -545,7 +545,14 @@ func (is *Island) drawPage(c *gfx.Canvas, p int, px, py int) {
 	if row := int((min(is.H.v, H)-is.navBottom()+7)*c.S + c.Oy); row < c.H {
 		c.ClipEnd = max(row, 0)*c.W + 1 // +1: zero znaczyłoby „bez przycięcia”
 	}
-	is.drawBodies(c, p, px, py)
+	// za datą i godziną treść stron nie jest widoczna, a po bokach łagodnie wraca: przy przesuwaniu stron
+	// napisy w linii zegara (np. „Pliki”, „Usuń wszystko”) gasną, zamiast nachodzić na godzinę
+	if x0, x1, ok := is.headerSpan(W); ok {
+		_, base := is.head()
+		c.Hole(x0-6, base-16, x1+6, base+6, 22, func() { is.drawBodies(c, p, px, py) })
+	} else {
+		is.drawBodies(c, p, px, py)
+	}
 	c.ClipEnd = 0
 	// pasek stron stoi przy dolnej krawędzi wyspy, także gdy wyspa zmienia wysokość
 	is.origin(c, -W/2, is.Y.v, px, py)
@@ -658,25 +665,40 @@ func (is *Island) near(q int) float32 {
 }
 
 // drawHeader: na środku u góry bateria (tylko gdy komputer ją ma), data i godzina (chyba że zegar jest ukryty).
-func (is *Island) drawHeader(c *gfx.Canvas, W float32) {
-	h, y := is.head()
-	if h == 0 {
-		return
-	}
+// headerParts: wymiary bloku na górze (bateria, data, godzina).
+func (is *Island) headerParts() (d, t string, bw, dw, tw float32) {
 	const gap = 6
-	d, t := "", ""
-	var dw, tw float32
 	if !is.Cfg.NoClock {
 		d, t = longDate(is.t), is.clock()
 		dw, tw = gfx.Measure(d, 12.5, gfx.Semi)+gap, gfx.Measure(t, 13, gfx.Bold)
 	}
-	bw := float32(0)
 	if is.batt.Ok {
 		bw = 15
 		if t != "" {
 			bw = 22
 		}
 	}
+	return
+}
+
+// headerSpan: gdzie w poziomie stoi blok z datą i godziną (false: nie ma go).
+func (is *Island) headerSpan(W float32) (x0, x1 float32, ok bool) {
+	if h, _ := is.head(); h == 0 {
+		return 0, 0, false
+	}
+	_, _, bw, dw, tw := is.headerParts()
+	if bw+dw+tw == 0 {
+		return 0, 0, false
+	}
+	return W/2 - (bw+dw+tw)/2, W/2 + (bw+dw+tw)/2, true
+}
+
+func (is *Island) drawHeader(c *gfx.Canvas, W float32) {
+	h, y := is.head()
+	if h == 0 {
+		return
+	}
+	d, t, bw, dw, tw := is.headerParts()
 	x := W/2 - (bw+dw+tw)/2
 	if is.batt.Ok {
 		is.drawBattery(c, x+7, y-4.4, 6.5)

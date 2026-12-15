@@ -105,12 +105,12 @@ func (u *ui) pressUp() (zone, bool) {
 }
 
 const (
-	swW, swH       = 900, 660 // domyślny rozmiar okna (piksele logiczne)
+	swW, swH       = 900, 700 // domyślny rozmiar okna (piksele logiczne)
 	swMinW, swMinH = 760, 540
 	swSide         = 232 // szerokość paska bocznego
 	swHead         = 58  // pasek tytułu
 	swCardMax      = 680 // najszersza karta
-	swItemH        = 34  // kategoria na pasku bocznym
+	swItemH        = 32  // kategoria na pasku bocznym
 	swFoot         = 66  // stopka z wersją
 )
 
@@ -333,7 +333,7 @@ func (sw *setWin) sections() []ssec {
 	for i, t := range cfg.Tabs {
 		pages.rows = append(pages.rows, srow{kind: rToggle, icon: tabIcons[t.ID], title: Tr(tabNames[t.ID]), on: t.On, act: func(int) { is.Click("tabon", i) }})
 	}
-	out[secPages] = ssec{name: Tr("Tabs"), icon: "pages", groups: []sgroup{
+	out[secPages] = ssec{name: Tr("Tab layout"), icon: "pages", groups: []sgroup{
 		{custom: (*setWin).pagesGrid, note: fmt.Sprintf(Tr("Drag a tab to the top row to show it on the island, and move it there to change the order. Settings are always last. %s + scroll wheel switches pages."), is.pageModName())},
 		pages,
 	}}
@@ -507,7 +507,7 @@ func (sw *setWin) sections() []ssec {
 		{title: Tr("Grid"), rows: []srow{
 			{kind: rStep, title: Tr("Rows"), val: strconv.Itoa(sr), act: func(s int) { is.setShelfGrid(sr+s*2-3, sc) }},
 			{kind: rStep, title: Tr("Columns"), val: strconv.Itoa(sc), act: func(s int) { is.setShelfGrid(sr, sc+s*2-3) }},
-		}, note: Tr("1 × 4 by default, up to 6 × 8. More files than fit: scroll with the wheel or the arrows.")},
+		}, note: Tr("1 × 5 by default, up to 6 × 8. More files than fit: scroll with the wheel or the arrows.")},
 	}}
 
 	// Discord

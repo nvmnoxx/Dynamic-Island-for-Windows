@@ -749,6 +749,30 @@ func SplitWords(s string) []string {
 	return out
 }
 
+// Hole rysuje f tak, że w prostokącie x0..x1, y0..y1 nic nie widać, a po bokach w pasie band
+// rysunek łagodnie wraca. Daje to tło za napisem, które z lewej i prawej przechodzi w treść.
+func (c *Canvas) Hole(x0, y0, x1, y1, band float32, f func()) {
+	a := max(0, int(y0*c.S+c.Oy)) * c.W
+	b := min(c.H, int(y1*c.S+c.Oy)+1) * c.W
+	if a >= b {
+		f()
+		return
+	}
+	old := append([]uint8(nil), c.Mask[a:b]...)
+	for x := 0; x < c.W; x++ {
+		u := (float32(x) + .5 - c.Ox) / c.S
+		k := Clamp01(max(x0-u, u-x1) / band)
+		if k == 1 {
+			continue
+		}
+		for i := a + x; i < b; i += c.W {
+			c.Mask[i] = uint8(float32(c.Mask[i]) * k)
+		}
+	}
+	f()
+	copy(c.Mask[a:b], old)
+}
+
 // FadeEdges rysuje f z miękko wygaszonymi bokami, dalej niż x0..x1.
 func (c *Canvas) FadeEdges(y, h, x0, x1, band float32, f func()) {
 	a := max(0, int(y*c.S+c.Oy)-1) * c.W

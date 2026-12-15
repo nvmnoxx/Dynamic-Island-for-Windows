@@ -163,7 +163,25 @@ func (is *Island) calPageH() float32 {
 	if is.Cfg.CalView == calCompact {
 		return 286 + 50
 	}
-	return 238 + 50
+	// pełny: dół strony 16 pod najniższą treścią (siatka miesiąca albo wydarzenia), jak odstęp u góry
+	day := is.calDay()
+	first := time.Date(day.Year(), day.Month(), 1, 0, 0, 0, 0, day.Location())
+	n := first.AddDate(0, 1, -1).Day()
+	rows := ((int(first.Weekday())-int(weekStart())+7)%7 + n + 6) / 7
+	bottom := float32(78+(rows-1)*calLine) + 12
+	left := float32(146)
+	switch {
+	case !is.calOn():
+		left = 180
+	default:
+		if k := min(len(is.calEventsOn(day)), 3); k > 0 {
+			left = 118 + float32(k-1)*38 + 38
+			if len(is.calEventsOn(day)) > 3 {
+				left += 16
+			}
+		}
+	}
+	return max(bottom, left) + 16 + 50
 }
 
 var monthNames = []string{"January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"}

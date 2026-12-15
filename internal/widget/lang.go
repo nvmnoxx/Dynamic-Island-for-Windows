@@ -324,7 +324,7 @@ var pl = map[string]string{
 	"Grid":         "Siatka",
 	"Rows":         "Wiersze",
 	"Columns":      "Kolumny",
-	"1 × 4 by default, up to 6 × 8. More files than fit: scroll with the wheel or the arrows.":                                                                                                                            "Domyślnie 1 × 4, najwyżej 6 × 8. Gdy plików jest więcej, przewijaj kółkiem albo strzałkami.",
+	"1 × 5 by default, up to 6 × 8. More files than fit: scroll with the wheel or the arrows.":                                                                                                                            "Domyślnie 1 × 5, najwyżej 6 × 8. Gdy plików jest więcej, przewijaj kółkiem albo strzałkami.",
 	"Files stay where they are. The shelf remembers only their location, and files that disappear from the disk are removed from the list. Previews are made by Windows, like in File Explorer, and kept in memory only.": "Pliki zostają tam, gdzie są. Półka zapamiętuje tylko ich lokalizację, a pliki, które znikną z dysku, schodzą z listy. Podglądy robi Windows, jak w Eksploratorze plików, i są trzymane tylko w pamięci.",
 	"No events today": "Brak wydarzeń dzisiaj",
 	"No events":       "Brak wydarzeń",
@@ -343,4 +343,6 @@ var pl = map[string]string{
 	"Ready themes, gradients, import and export":   "Gotowe motywy, gradienty, import i eksport",
 	"New Files, Calendar and Weather":              "Nowe Pliki, Kalendarz i Pogoda",
 	"File previews, a month view, compact layouts": "Podglądy plików, cały miesiąc, układy kompaktowe",
+	"Choose tabs in the settings window":           "Wybierz katalogi w oknie ustawień",
+	"Tab layout":                                   "Układ katalogów",
 }

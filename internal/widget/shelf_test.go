@@ -143,7 +143,7 @@ func TestShelfAnim(t *testing.T) {
 	}
 	frame(is, 1.5)
 	at = hit(t, is, at, "shelfnext", 1)
-	if is.sscroll != 3 { // 7 plików, widać 4: dalej najwyżej do 3
+	if is.sscroll != 2 { // 7 plików, widać 5: dalej najwyżej do 2
 		t.Fatal("strzałka w prawo", is.sscroll)
 	}
 	at = run(is, at, 1)

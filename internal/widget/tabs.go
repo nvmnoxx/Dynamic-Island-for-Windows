@@ -151,36 +151,9 @@ func (is *Island) pageGeneral(c *gfx.Canvas) {
 		is.toggleAt(c, pageW-40, y+15, o.on)
 		y += 33
 	}
-	y += 7
-	c.Text(22, y+14, Tr("Tabs"), 13, gfx.Semi, 0, White, 1)
-	y += 22
-	for i, t := range is.Cfg.Tabs {
-		al := float32(.45)
-		if t.On {
-			al = 1
-		}
-		c.Rect(14, y, pageW-28, 31, 12, White, .06)
-		c.Icon(tabIcons[t.ID], 33, y+15.5, 16, White, al)
-		c.Text(52, y+20, Tr(tabNames[t.ID]), 13, gfx.Reg, 0, White, al)
-		for k, b := range []struct {
-			id, ic string
-			ok     bool
-		}{{"tabup", "up", i > 0}, {"tabdn", "down", i < len(is.Cfg.Tabs)-1}} {
-			cx := float32(pageW - 116 + k*28)
-			a := float32(.18)
-			if b.ok {
-				a = .7
-				if is.zone(cx-14, y, 28, 31, b.id, i) {
-					c.Circle(cx, y+15.5, 12, White, .14)
-					a = 1
-				}
-			}
-			c.Icon(b.ic, cx, y+15.5, 14, White, a)
-		}
-		is.zone(pageW-66, y, 52, 31, "tabon", i)
-		is.toggleAt(c, pageW-40, y+15.5, t.On)
-		y += 34
-	}
+	// wybór i kolejność katalogów są tylko w oknie ustawień (kafelki z podglądem)
+	y += 10
+	is.pill(c, 14, y, pageW-28, 32, Tr("Choose tabs in the settings window"), White, White, .1, "swtabs", 0)
 }
 
 // --- alarmy ---

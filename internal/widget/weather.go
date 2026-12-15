@@ -225,7 +225,7 @@ func (is *Island) weatherWidth() float32 {
 
 func (is *Island) weatherPageH() float32 {
 	if is.Cfg.WxView == wxCompact {
-		return 128 + 50
+		return 130 + 50
 	}
 	return 236 + 50
 }
@@ -335,11 +335,11 @@ func (is *Island) pageWeather(c *gfx.Canvas) {
 		is.weatherGrid(c, w, x0, 46, x1-x0)
 	}
 	// na dole: zaktualizowano, odświeżanie i przełącznik godziny/dni
+	rx := x0 + 7 // odświeżanie na początku linii, przed tekstem
 	if w != nil {
-		c.Text(x0, 226, fmt.Sprintf(Tr("Updated %s · Open-Meteo"), time.UnixMilli(w.At).Format("15:04")), 11, gfx.Reg, 0, gray, 1)
+		c.Text(x0+20, 226, fmt.Sprintf(Tr("Updated %s · Open-Meteo"), time.UnixMilli(w.At).Format("15:04")), 11, gfx.Reg, 0, gray, 1)
 	}
 	a := float32(.55)
-	rx := x0 + 178
 	if is.zone(rx-12, 212, 24, 22, "wxrefresh", 0) {
 		a = 1
 	}
@@ -431,25 +431,45 @@ func (is *Island) weatherCompact(c *gfx.Canvas) {
 		return
 	}
 	desc, ic := wxInfo(w.Code, w.Day)
-	lx := float32(66)
-	c.Icon(ic, lx, 46, 40, wxColor(ic), 1)
-	c.Text(lx, 96, fmtTemp(w.Temp), 22, gfx.Semi, .5, White, 1)
-	c.Text(lx, 115, gfx.Ellipsis(Tr(desc), 12, gfx.Reg, 110), 12, gfx.Reg, .5, gray, 1)
-	x0 := float32(132)
+	lx := float32(58) // lewa kolumna: duża ikona, temperatura, opis
+	wxFilled(c, ic, lx, 52, 46)
+	c.Text(lx, 98, fmtTemp(w.Temp), 18, gfx.Semi, .5, White, 1)
+	c.Text(lx, 114, gfx.Ellipsis(Tr(desc), 11.5, gfx.Reg, 96), 11.5, gfx.Reg, .5, White, .85)
+	x0 := float32(118) // cztery najbliższe godziny: godzina, ikona, temperatura (w linii z temperaturą obok)
 	cw := (W - 18 - x0) / 4
 	for i := 0; i < 4 && i < len(w.Hours); i++ {
 		h := w.Hours[i]
 		cx := x0 + float32(i)*cw + cw/2
 		_, hic := wxInfo(h.Code, h.Day)
-		l := cityTime(w, h.At, "15:04")
-		if i == 0 {
-			l = Tr("Now")
-		}
-		c.Text(cx, 34, l, 11.5, gfx.Reg, .5, gray, 1)
-		c.Icon(hic, cx, 66, 24, wxColor(hic), 1)
-		c.Text(cx, 102, fmtTemp(h.Temp), 14, gfx.Semi, .5, White, 1)
+		c.Text(cx, 34, cityTime(w, h.At, "15:04"), 11, gfx.Reg, .5, White, .75)
+		wxFilled(c, hic, cx, 64, 28)
+		c.Text(cx, 98, fmtTemp(h.Temp), 13, gfx.Semi, .5, White, 1)
 	}
 	is.zone(x0, 14, W-18-x0, 100, "wxrefresh", 0) // kliknięcie godzin odświeża
+}
+
+// wxFilled: wypełniona, kolorowa ikona pogody złożona z warstw (słońce w kolorze akcentu, chmura, krople).
+func wxFilled(c *gfx.Canvas, ic string, cx, cy, sz float32) {
+	switch ic {
+	case "sun":
+		c.Icon("sunF", cx, cy, sz, orange, 1)
+	case "cloudsun":
+		c.Icon("sunHighF", cx, cy, sz, orange, 1)
+		c.Icon("cloudLowF", cx, cy, sz, White, 1)
+	case "cloud":
+		c.Icon("cloudF", cx, cy, sz, White, 1)
+	case "rain":
+		c.Icon("cloudUpF", cx, cy, sz, White, 1)
+		c.Icon("drops", cx, cy, sz, blue, 1)
+	case "snow":
+		c.Icon("cloudUpF", cx, cy, sz, White, 1)
+		c.Icon("flakes", cx, cy, sz, White, .8)
+	case "storm":
+		c.Icon("cloudUpF", cx, cy, sz, White, 1)
+		c.Icon("boltF", cx, cy, sz, orange, 1)
+	default:
+		c.Icon(ic, cx, cy, sz, White, 1)
+	}
 }
 
 // forecastTabs: przełącznik „Godziny” / „Dni” wyrównany do prawej krawędzi x1.
